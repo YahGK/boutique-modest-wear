@@ -1,0 +1,119 @@
+﻿from django.contrib import admin
+from django.urls import path, include, re_path
+from django.conf import settings
+from django.views.static import serve
+from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+
+    # Auth
+    path("api/auth/", include("apps.accounts.urls_auth")),
+
+    # Espace client (profil, adresses, mesures)
+    path("api/account/", include("apps.accounts.urls_account")),
+
+    # Avis produit
+    path("api/", include("apps.reviews.urls")),
+
+    # Catalogue public
+    path("api/products/", include("apps.products.urls")),
+
+    # Panier
+    path("api/cart/", include("apps.cart.urls")),
+
+    # Commandes (client)
+    path("api/orders/", include("apps.orders.urls")),
+
+    # Paiements + preuves (client)
+    path("api/payments/", include("apps.payments.urls")),
+
+    # Wishlist
+    path("api/wishlist/", include("apps.wishlist.urls")),
+
+    # Promotions
+    path("api/promotions/", include("apps.promotions.urls")),
+
+    # Back-office API (admin / gestionnaire)
+    path("api/admin/orders/", include("apps.orders.urls_admin")),
+    path("api/admin/payments/", include("apps.payments.urls_admin")),
+    path("api/admin/finance/", include("apps.analytics.urls_admin")),
+
+        # Notifications
+    path("api/notifications/", include("apps.notifications.urls")),
+
+    # Contact (public + client)
+    path("api/contact/", include("apps.contact.urls")),
+
+    # Admin : dashboard, users, products, coupons, contact
+    path("api/admin/dashboard/", __import__(
+        "apps.accounts.views_dashboard", fromlist=["AdminDashboardView"]
+    ).AdminDashboardView.as_view()),
+    path("api/admin/users/", __import__(
+        "apps.accounts.views_users_admin", fromlist=["AdminUserListView"]
+    ).AdminUserListView.as_view()),
+    path("api/admin/users/<int:pk>/", __import__(
+        "apps.accounts.views_users_admin", fromlist=["AdminUserDetailView"]
+    ).AdminUserDetailView.as_view()),
+    path("api/admin/products/", include("apps.products.urls_admin")),
+    path("api/admin/coupons/", include("apps.promotions.urls_admin")),
+    path("api/admin/contact/", include("apps.contact.urls_admin")),
+
+    # Payouts (admin + vendeur)
+    path("api/admin/payouts/", include("apps.payouts.urls_admin")),
+    path("api/seller/", include("apps.payouts.urls_seller")),
+    path("api/seller/", include("apps.sellers.urls_seller")),
+
+    # Admin shipping (dans le bloc des routes admin)
+    path("api/admin/shipping/", include("apps.shipping.urls_admin")),
+    path("api/orders/", include("apps.shipping.urls_client")),
+
+
+    # Disputes (client)
+    path("api/disputes/", include("apps.disputes.urls_client")),
+
+    # Disputes (admin)
+    # Invoices (client + seller + admin)
+    path("api/", include("apps.invoices.urls")),
+
+    # Admin : sellers / applications / stores
+    path("api/admin/sellers/", include("apps.sellers.urls_admin")),
+    path("api/admin/stores/", include("apps.stores.urls_admin")),
+
+    # Admin : modération produits
+    path("api/admin/product-moderation/", include("apps.products.urls_moderation")),
+
+    # Admin : modération avis
+    path("api/admin/reviews/", include("apps.reviews.urls_admin")),
+
+    # Admin : commissions
+    path("api/admin/commissions/", include("apps.commissions.urls_admin")),
+
+    # Admin : subscriptions
+    path("api/admin/subscriptions/", include("apps.subscriptions.urls_admin")),
+
+    path("api/admin/disputes/", include("apps.disputes.urls_admin")),    path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
+    path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
+
+    
+]
+
+if settings.DEBUG:
+    urlpatterns += [
+        # âœ… MÃ©dias PUBLICS
+        re_path(r"^media/(?P<path>products/.*)$", serve, {"document_root": settings.MEDIA_ROOT}),
+        re_path(r"^media/(?P<path>categories/.*)$", serve, {"document_root": settings.MEDIA_ROOT}),
+        re_path(r"^media/(?P<path>avatars/.*)$", serve, {"document_root": settings.MEDIA_ROOT}),
+        re_path(r"^media/(?P<path>sellers/logos/.*)$", serve, {"document_root": settings.MEDIA_ROOT}),
+        re_path(r"^media/(?P<path>sellers/covers/.*)$", serve, {"document_root": settings.MEDIA_ROOT}),
+        re_path(r"^media/(?P<path>stores/.*)$", serve, {"document_root": settings.MEDIA_ROOT}),
+        # âš ï¸  NON exposÃ©s volontairement (accÃ¨s via endpoints protÃ©gÃ©s) :
+        #     - media/payment_proofs/
+        #     - media/seller_documents/
+    ]
+
+
+
+
+
+

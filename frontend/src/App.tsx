@@ -1,0 +1,167 @@
+﻿import { Routes, Route, Outlet } from 'react-router-dom'
+import { Announcement } from './components/layout/Announcement'
+import { ThemePreviewBar } from './components/layout/ThemePreviewBar'
+import { Header } from './components/layout/Header'
+import { Footer } from './components/layout/Footer'
+import { Home } from './pages/Home'
+import { ProductDetailPage } from './pages/public/ProductDetail'
+import { CartPage } from './pages/public/Cart'
+import { FavoritesPage } from './pages/public/Favorites'
+import { CheckoutPage } from './pages/public/Checkout'
+import { OrderPaymentPage } from './pages/public/OrderPayment'
+import { NotFound } from './pages/NotFound'
+import { Login } from './pages/auth/Login'
+import { Register } from './pages/auth/Register'
+import { VerifyEmail } from './pages/auth/VerifyEmail'
+import { Logout } from './pages/auth/Logout'
+import { AdminLayout } from './layouts/AdminLayout'
+import { RequireAdmin } from './components/admin/RequireAdmin'
+import { AdminDashboard } from './pages/admin/Dashboard'
+import { AdminUsers } from './pages/admin/Users'
+import { AdminSellers } from './pages/admin/Sellers'
+import { AdminApplications } from './pages/admin/Applications'
+import { AdminStores } from './pages/admin/Stores'
+import { AdminProducts } from './pages/admin/Products'
+import { AdminModeration } from './pages/admin/Moderation'
+import { AdminOrders } from './pages/admin/Orders'
+import { AdminPayments } from './pages/admin/Payments'
+import { AdminCommissions } from './pages/admin/Commissions'
+import { AdminSubscriptions } from './pages/admin/Subscriptions'
+import { AdminPayouts } from './pages/admin/Payouts'
+import { AdminShipments } from './pages/admin/Shipments'
+import { AdminCarriers } from './pages/admin/Carriers'
+import { AdminDisputes } from './pages/admin/Disputes'
+import { AdminReviews } from './pages/admin/Reviews'
+import { AdminPromotions } from './pages/admin/Promotions'
+import { AdminMessages } from './pages/admin/Messages'
+import { AdminSettings } from './pages/admin/Settings'
+import { AdminPlaceholder } from './pages/admin/Placeholder'
+import { SellerLayout } from './layouts/SellerLayout'
+import { RequireSeller } from './components/vendeur/RequireSeller'
+import { SellerDashboard } from './pages/vendeur/Dashboard'
+import { SellerPlaceholder } from './pages/vendeur/Placeholder'
+import { SellerProducts } from './pages/vendeur/Products'
+import { SellerOrders } from './pages/vendeur/Orders'
+import { SellerSubscription } from './pages/vendeur/Subscription'
+import { SellerStore } from './pages/vendeur/Store'
+import { SellerRevenues } from './pages/vendeur/Revenues'
+import { SellerPayouts } from './pages/vendeur/Payouts'
+import { SellerNotifications } from './pages/vendeur/Notifications'
+import { SellerSettings } from './pages/vendeur/Settings'
+import { SellerInvoices } from './pages/vendeur/Invoices'
+import { useAuthBootstrap } from './hooks/useAuthBootstrap'
+import { RequireClient } from './components/client/RequireClient'
+import { ClientLayout } from './layouts/ClientLayout'
+import { ClientDashboard } from './pages/client/Dashboard'
+import { ClientOrders } from './pages/client/Orders'
+import { ClientOrderDetail } from './pages/client/OrderDetail'
+import { ClientProfile } from './pages/client/Profile'
+import { ClientAddresses } from './pages/client/Addresses'
+import { ClientMeasurements } from './pages/client/Measurements'
+import { ClientNotifications } from './pages/client/Notifications'
+import { ClientDisputes } from './pages/client/Disputes'
+import { ClientInvoices } from './pages/client/Invoices'
+
+function PublicLayout() {
+  return (
+    <>
+      <Announcement />
+      <ThemePreviewBar />
+      <Header />
+      <Outlet />
+      <Footer />
+    </>
+  )
+}
+
+export default function App() {
+  useAuthBootstrap()
+
+  return (
+    <Routes>
+      <Route
+        path="/admin"
+        element={
+          <RequireAdmin>
+            <AdminLayout />
+          </RequireAdmin>
+        }
+      >
+        <Route index element={<AdminDashboard />} />
+        <Route path="utilisateurs" element={<AdminUsers />} />
+        <Route path="vendeurs" element={<AdminSellers />} />
+        <Route path="candidatures" element={<AdminApplications />} />
+        <Route path="boutiques" element={<AdminStores />} />
+        <Route path="produits" element={<AdminProducts />} />
+        <Route path="moderation" element={<AdminModeration />} />
+        <Route path="commandes" element={<AdminOrders />} />
+        <Route path="paiements" element={<AdminPayments />} />
+        <Route path="commissions" element={<AdminCommissions />} />
+        <Route path="abonnements" element={<AdminSubscriptions />} />
+        <Route path="versements" element={<AdminPayouts />} />
+        <Route path="livraisons" element={<AdminShipments />} />
+        <Route path="transporteurs" element={<AdminCarriers />} />
+        <Route path="litiges" element={<AdminDisputes />} />
+        <Route path="avis" element={<AdminReviews />} />
+        <Route path="promotions" element={<AdminPromotions />} />
+        <Route path="messages" element={<AdminMessages />} />
+        <Route path="parametres" element={<AdminSettings />} />
+        <Route path="factures" element={<AdminPlaceholder title="Factures" />} />
+        <Route path="*" element={<AdminPlaceholder title="Page introuvable" />} />
+      </Route>
+
+      <Route
+        path="/vendeur"
+        element={
+          <RequireSeller>
+            <SellerLayout />
+          </RequireSeller>
+        }
+      >
+        <Route index element={<SellerDashboard />} />
+        <Route path="produits" element={<SellerProducts />} />
+        <Route path="commandes" element={<SellerOrders />} />
+        <Route path="boutique" element={<SellerStore />} />
+        <Route path="revenus" element={<SellerRevenues />} />
+        <Route path="payouts" element={<SellerPayouts />} />
+        <Route path="abonnement" element={<SellerSubscription />} />
+        <Route path="factures" element={<SellerInvoices />} />
+        <Route path="notifications" element={<SellerNotifications />} />
+        <Route path="parametres" element={<SellerSettings />} />
+        <Route path="*" element={<SellerPlaceholder title="Page introuvable" />} />
+      </Route>
+
+      <Route
+        path="/compte"
+        element={
+          <RequireClient>
+            <ClientLayout />
+          </RequireClient>
+        }
+      >
+        <Route index element={<ClientDashboard />} />
+        <Route path="commandes" element={<ClientOrders />} />
+        <Route path="commandes/:number" element={<ClientOrderDetail />} />
+        <Route path="profil" element={<ClientProfile />} />
+        <Route path="adresses" element={<ClientAddresses />} />
+        <Route path="mesures" element={<ClientMeasurements />} />
+        <Route path="notifications" element={<ClientNotifications />} />
+        <Route path="litiges" element={<ClientDisputes />} />
+        <Route path="factures" element={<ClientInvoices />} />
+      </Route>
+      <Route element={<PublicLayout />}>
+        <Route path="/" element={<Home />} />
+        <Route path="/produit/:slug" element={<ProductDetailPage />} />
+        <Route path="/panier" element={<CartPage />} />
+        <Route path="/favoris" element={<FavoritesPage />} />
+        <Route path="/checkout" element={<CheckoutPage />} />
+        <Route path="/commande/:number/paiement" element={<OrderPaymentPage />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+        <Route path="/verify-email" element={<VerifyEmail />} />
+        <Route path="/logout" element={<Logout />} />
+        <Route path="*" element={<NotFound />} />
+      </Route>
+    </Routes>
+  )
+}
