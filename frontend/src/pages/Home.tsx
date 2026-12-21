@@ -1,14 +1,13 @@
 import { Link } from 'react-router-dom'
 import { HERO_BY_THEME } from '../lib/themeData'
 import { useTheme } from '../hooks/useTheme'
-import { useProductsByTheme, useCategoriesByTheme } from '../hooks/useProducts'
+import { useProductsByTheme } from '../hooks/useProducts'
 import { ProductCard } from '../components/product/ProductCard'
 
 export function Home() {
   const { theme } = useTheme()
   const hero = HERO_BY_THEME[theme]
   const { data: productsData, isLoading: productsLoading } = useProductsByTheme(theme)
-  const { data: categories } = useCategoriesByTheme(theme)
 
   const products = productsData?.results ?? []
 
