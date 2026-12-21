@@ -23,7 +23,7 @@ interface Product {
   is_featured: boolean
   moderation_status: string
   rejection_reason: string
-  images: Array<{ id: number; image_url: string; is_main: boolean }>
+  images: Array<{ id: number; image: string; image_url: string; alt_text: string; is_main: boolean; order: number }>
   variants: Array<{ id: number; size_name: string; color_name: string; stock: number }>
   created_at: string
   updated_at: string

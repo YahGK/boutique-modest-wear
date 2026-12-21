@@ -142,7 +142,7 @@ export function SellerDashboard() {
           </div>
 
           <div className="flex items-end gap-3 h-56 pt-6 pb-2 px-2 border-b border-[#E3EFE8]">
-            {data.sales_by_day.map((d, idx) => {
+            {data.sales_by_day.map((d) => {
               const val = Number(d.total)
               const pct = Math.max((val / maxSale) * 100, 8)
               const isPeak = val === maxSale && val > 0

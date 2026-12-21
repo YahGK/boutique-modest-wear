@@ -15,15 +15,15 @@ class AdminPaymentProofListView(APIView):
 
     def get(self, request):
         qs = PaymentProof.objects.select_related(
-            "order", "order__user", "verified_by"
+            "payment__order", "payment__order__user", "verified_by"
         ).order_by("-id")
 
         if request.query_params.get("status"):
             qs = qs.filter(status=request.query_params["status"])
         if request.query_params.get("order"):
-            qs = qs.filter(order__number=request.query_params["order"])
+            qs = qs.filter(payment__order__number=request.query_params["order"])
         if request.query_params.get("user"):
-            qs = qs.filter(order__user__email__icontains=request.query_params["user"])
+            qs = qs.filter(payment__order__user__email__icontains=request.query_params["user"])
         if request.query_params.get("date_from"):
             qs = qs.filter(verified_at__gte=request.query_params["date_from"])
         if request.query_params.get("date_to"):
@@ -36,7 +36,7 @@ class AdminPaymentProofAcceptView(APIView):
     permission_classes = [IsManager]
 
     def post(self, request, pk):
-        proof = get_object_or_404(PaymentProof, pk=pk)
+        proof = get_object_or_404(PaymentProof.objects.select_related("payment__order__user"), pk=pk)
         if proof.status != PaymentProof.Status.EN_ATTENTE:
             return Response(
                 {"detail": "Cette preuve a deja ete traitee."},
@@ -46,14 +46,14 @@ class AdminPaymentProofAcceptView(APIView):
         from .services import accept_payment_proof
         try:
             accept_payment_proof(proof, by_user=request.user)
-        except Exception as e:
+        except ValueError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
         notify(
-            proof.order.user, kind="payment_accepted",
+            proof.payment.order.user, kind="payment_accepted",
             title="Paiement accepte",
-            message=f"Votre paiement pour la commande {proof.order.number} a ete accepte.",
-            link=f"/account/orders/{proof.order.number}",
+            message=f"Votre paiement pour la commande {proof.payment.order.number} a ete accepte.",
+            link=f"/account/orders/{proof.payment.order.number}",
         )
         return Response({"detail": "Preuve acceptee."})
 
@@ -62,7 +62,7 @@ class AdminPaymentProofRefuseView(APIView):
     permission_classes = [IsManager]
 
     def post(self, request, pk):
-        proof = get_object_or_404(PaymentProof, pk=pk)
+        proof = get_object_or_404(PaymentProof.objects.select_related("payment__order__user"), pk=pk)
         reason = request.data.get("reason", "").strip()
         if not reason:
             return Response(
@@ -73,13 +73,13 @@ class AdminPaymentProofRefuseView(APIView):
         from .services import refuse_payment_proof
         try:
             refuse_payment_proof(proof, by_user=request.user, reason=reason)
-        except Exception as e:
+        except ValueError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
         notify(
-            proof.order.user, kind="payment_refused",
+            proof.payment.order.user, kind="payment_refused",
             title="Paiement refuse",
             message=f"Votre preuve de paiement a ete refusee : {reason}",
-            link=f"/account/orders/{proof.order.number}",
+            link=f"/account/orders/{proof.payment.order.number}",
         )
         return Response({"detail": "Preuve refusee."})
