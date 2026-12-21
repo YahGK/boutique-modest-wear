@@ -1,13 +1,11 @@
 .env
 *.sqlite3
+*.sqlite3.backup
+*.backup
 __pycache__/
-*.pyc
-.venv/
-venv/
 node_modules/
+dist/
 backend/media/
+tmp_facture_*.pdf
 *.bak
 *-dump*.txt
-tmp_*.pdf
-*.sqlite3.backup
-*.sqlite3.backup
