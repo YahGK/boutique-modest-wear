@@ -1,4 +1,5 @@
-﻿import { NavLink, Link } from 'react-router-dom'
+﻿import type { ReactElement } from 'react'
+import { NavLink, Link } from 'react-router-dom'
 import { useAuthStore } from '../../stores/authStore'
 
 interface NavItem {
@@ -59,7 +60,7 @@ const NAV: NavGroup[] = [
   },
 ]
 
-const ICONS: Record<string, JSX.Element> = {
+const ICONS: Record<string, ReactElement> = {
   dashboard: <path d="M4 13h6V4H4v9Zm0 7h6v-5H4v5Zm10 0h6V11h-6v9Zm0-16v5h6V4h-6Z" />,
   users: <><circle cx="9" cy="8" r="3" /><path d="M3 20c0-3 3-5 6-5s6 2 6 5" /><path d="M16 11a3 3 0 1 0 0-6" /><path d="M21 20c0-2-2-4-5-4" /></>,
   store: <><path d="M3 9l2-5h14l2 5" /><path d="M4 9v11h16V9" /><path d="M9 20v-6h6v6" /></>,
