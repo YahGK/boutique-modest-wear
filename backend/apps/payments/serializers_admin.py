@@ -3,6 +3,7 @@ from .models import PaymentProof
 
 
 class AdminPaymentProofSerializer(serializers.ModelSerializer):
+    order = serializers.IntegerField(source="payment.order_id", read_only=True)
     order_number = serializers.SerializerMethodField()
     user_email = serializers.SerializerMethodField()
     order_total = serializers.SerializerMethodField()
@@ -19,14 +20,14 @@ class AdminPaymentProofSerializer(serializers.ModelSerializer):
         ]
 
     def get_order_number(self, obj):
-        return obj.order.number if obj.order_id else None
+        return obj.payment.order.number if obj.payment_id else None
 
     def get_order_total(self, obj):
-        return str(obj.order.total) if obj.order_id else None
+        return str(obj.payment.order.total) if obj.payment_id else None
 
     def get_user_email(self, obj):
-        if obj.order_id and obj.order.user_id:
-            return obj.order.user.email
+        if obj.payment_id and obj.payment.order.user_id:
+            return obj.payment.order.user.email
         return None
 
     def get_file_url(self, obj):
