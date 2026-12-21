@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { useQuery, useMutation } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import api from '../../lib/api'
 import { useCart } from '../../hooks/useCart'
 import { useAuthStore } from '../../stores/authStore'
