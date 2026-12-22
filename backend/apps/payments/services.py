@@ -68,8 +68,6 @@ def refuse_payment_proof(proof, *, by_user, reason):
             note=f"Preuve de paiement refusee : {reason}",
         )
     return locked_proof
-<<<<<<< Updated upstream
-=======
 """Services paiement — P0.1 + P0.3 + P0.5 + B (credit_seller_pending)."""
 from decimal import Decimal
 
@@ -223,4 +221,3 @@ def refuse_payment_proof(proof, by_user=None, reason=""):
             pass
 
     return proof
->>>>>>> Stashed changes

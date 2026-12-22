@@ -1,41 +1,7 @@
-<<<<<<< Updated upstream
-﻿import { useQuery } from '@tanstack/react-query'
-=======
->>>>>>> Stashed changes
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import api from '../../lib/api'
-<<<<<<< Updated upstream
-
-interface Kpis {
-  total_clients: number
-  total_orders: number
-  revenue: string
-  revenue_30d: string
-  pending_orders: number
-  pending_proofs: number
-  to_ship: number
-  in_progress: number
-  available_products: number
-  out_of_stock: number
-  commission_total: string
-  commission_30d: string
-  subscriptions_active: number
-  subscription_revenue_total: string
-  sellers_active: number
-  sellers_suspended: number
-  pending_applications: number
-  products_pending_moderation: number
-  products_suspended: number
-  payouts_pending_count: number
-  payouts_pending_amount: string
-  shipments_in_transit: number
-  shipments_late: number
-  disputes_open: number
-}
-=======
 import { AdminPageHeader } from '../../components/admin/AdminPageHeader'
->>>>>>> Stashed changes
 
 interface DashboardData {
   total_orders?: number
