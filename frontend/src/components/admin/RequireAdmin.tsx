@@ -14,7 +14,7 @@ export function RequireAdmin({ children }: Props) {
     return <Navigate to="/login" state={{ from: location.pathname }} replace />
   }
 
-  if (user.role !== 'admin' && user.role !== 'manager') {
+  if (user.role !== 'admin' && user.role !== 'manager' && user.role !== 'super_admin') {
     return <Navigate to="/" replace />
   }
 

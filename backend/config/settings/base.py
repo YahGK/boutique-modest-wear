@@ -176,3 +176,15 @@ FRONTEND_URL = config("FRONTEND_URL", default="http://localhost:5173")
 
 
 
+
+# ============================================================
+# JWT COOKIE + FRONTEND URL
+# ============================================================
+JWT_COOKIE_SECURE = config("JWT_COOKIE_SECURE", default=False, cast=bool)
+FRONTEND_URL = config("FRONTEND_URL", default="http://localhost:5173")
+
+# ============================================================
+# SHIPPING (checkout)
+# ============================================================
+SHIPPING_FLAT_COST = config("SHIPPING_FLAT_COST", default="5.00")
+SHIPPING_FREE_THRESHOLD = config("SHIPPING_FREE_THRESHOLD", default="50.00")

@@ -1,4 +1,4 @@
-from django.contrib.auth.models import AbstractUser, BaseUserManager
+﻿from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
 from django.db.models import Q
 
@@ -53,10 +53,6 @@ class User(AbstractUser):
     @property
     def is_client(self):
         return self.role == self.Role.CLIENT
-
-    @property
-    def is_vendeur(self):
-        return self.role == self.Role.VENDEUR    
 
     @property
     def is_vendeur(self):
@@ -123,7 +119,7 @@ class Address(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.full_name} — {self.line1}, {self.city}"
+        return f"{self.full_name} â€” {self.line1}, {self.city}"
 
 
 class MeasurementProfile(models.Model):
@@ -156,7 +152,7 @@ class MeasurementProfile(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.user.email} — {self.name}"
+        return f"{self.user.email} â€” {self.name}"
 
     def as_snapshot(self):
         return {
@@ -172,4 +168,5 @@ class MeasurementProfile(models.Model):
             "child_age": self.child_age,
             "child_height_cm": float(self.child_height_cm) if self.child_height_cm is not None else None,
         }
+
 

@@ -35,7 +35,7 @@ export function Login() {
       const from = (location.state as any)?.from;
       if (from) return navigate(from, { replace: true });
 
-      if (user.role === 'admin' || user.role === 'manager')
+      if (user.role === 'admin' || user.role === 'manager' || user.role === 'super_admin')
         navigate('/admin', { replace: true });
       else if (user.role === 'vendeur')
         navigate('/vendeur', { replace: true });
