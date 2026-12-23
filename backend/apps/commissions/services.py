@@ -35,7 +35,8 @@ def get_commission_rule(seller, category=None):
 
 def compute_commission_amount(rule, base_amount):
     if not rule:
-        return Decimal("0.00")
+        # Fallback 10% (defaut cahier des charges) quand aucune regle ne matche
+        return (Decimal(base_amount) * Decimal("0.10")).quantize(Decimal("0.01"))
     if rule.rule_type == CommissionRule.RuleType.PERCENT:
         return (Decimal(base_amount) * rule.rate_percent / Decimal("100")).quantize(Decimal("0.01"))
     return rule.fixed_amount

@@ -56,3 +56,22 @@
   - Migration `accounts.0004_alter_user_role` appliquée
 
 **Projet fonctionnellement complet côté code.** Items restants = infra (SMTP prod, S3/Cloudinary, paiement en ligne).
+
+## 🧪 Tests (2026-12-23)
+
+- **273 tests verts** — `pytest -q` en ~1m40
+- **73 % de couverture** globale (`pytest --cov=apps --cov-report=html`)
+- **Groupes** :
+  - Auth + Permissions + Modèles (`apps/accounts`)
+  - Checkout + Snapshot mesures figé (`apps/orders`)
+  - Preuves + Commissions par vendeur (`apps/payments`)
+  - Modération + Variants (`apps/products`)
+  - Ledger + Payouts (`apps/payouts`)
+  - Contact + Claims (`apps/contact`)
+  - Reviews (`apps/reviews`)
+- **Règles critiques couvertes** (cahier §21) :
+  - #1 Preuves de paiement protégées (owner/admin/autre/anon)
+  - #2 Snapshot mesures figé (modif profil n'affecte pas la commande)
+  - #3 Validation manuelle du paiement
+- **Commission par vendeur** : `CommissionRule` avec `seller=X` → taux appliqué
+- **Documentation** : `backend/tests/README.md`
