@@ -131,3 +131,25 @@ def api_client():
 def auth_client(api_client, client_user):
     api_client.force_authenticate(user=client_user)
     return api_client
+    settings.REST_FRAMEWORK = {
+        **settings.REST_FRAMEWORK,
+        "DEFAULT_THROTTLE_CLASSES": [],
+        "DEFAULT_THROTTLE_RATES": {},
+    }
+
+@pytest.fixture(autouse=True)
+def disable_throttles(request):
+    """Desactive le throttling pour tous les tests sauf ceux marques @pytest.mark.throttle.
+
+    DRF capture APIView.throttle_classes au moment ou la classe est definie
+    (a l'import). Modifier settings.REST_FRAMEWORK ne suffit pas. On patche
+    directement l'attribut de classe sur APIView (les sous-classes en heritent).
+    """
+    if request.node.get_closest_marker("throttle"):
+        yield
+        return
+    from rest_framework.views import APIView
+    original = APIView.throttle_classes
+    APIView.throttle_classes = []
+    yield
+    APIView.throttle_classes = original

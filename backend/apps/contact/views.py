@@ -21,6 +21,7 @@ User = get_user_model()
 class ContactMessageCreateView(APIView):
     """POST /api/contact/messages/ ? formulaire public."""
     permission_classes = [AllowAny]
+    throttle_scope = "contact"
 
     def post(self, request):
         serializer = ContactMessageCreateSerializer(data=request.data)

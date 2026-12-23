@@ -70,6 +70,7 @@ def _send_verification_email(user):
 # =====================================================================
 class RegisterView(APIView):
     permission_classes = [AllowAny]
+    throttle_scope = "register"
 
     def post(self, request):
         serializer = RegisterSerializer(data=request.data)
@@ -172,6 +173,7 @@ class MeView(APIView):
 # =====================================================================
 class PasswordResetRequestView(APIView):
     permission_classes = [AllowAny]
+    throttle_scope = "password_reset"
 
     def post(self, request):
         email = (request.data.get("email") or "").strip().lower()
@@ -202,6 +204,7 @@ class PasswordResetRequestView(APIView):
 
 class PasswordResetConfirmView(APIView):
     permission_classes = [AllowAny]
+    throttle_scope = "password_reset_confirm"
 
     def post(self, request):
         uid = request.data.get("uid")
@@ -240,6 +243,7 @@ class PasswordResetConfirmView(APIView):
 # =====================================================================
 class VerifyEmailView(APIView):
     permission_classes = [AllowAny]
+    throttle_scope = "verify_email"
 
     def post(self, request):
         token = request.data.get("token") or ""

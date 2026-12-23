@@ -123,11 +123,17 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_CLASSES": [
         "rest_framework.throttling.AnonRateThrottle",
         "rest_framework.throttling.UserRateThrottle",
+        "rest_framework.throttling.ScopedRateThrottle",
     ],
     "DEFAULT_THROTTLE_RATES": {
         "anon": "60/min",
         "user": "300/min",
         "login": "5/min",
+        "register": "3/min",
+        "password_reset": "3/min",
+        "password_reset_confirm": "5/min",
+        "verify_email": "10/min",
+        "contact": "5/min",
     },
 }
 
