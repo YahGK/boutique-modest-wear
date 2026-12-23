@@ -1,5 +1,3 @@
-import logging
-
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -9,12 +7,9 @@ from rest_framework.views import APIView
 
 from apps.accounts.permissions import IsManager
 from apps.notifications.utils import notify
-from apps.payouts.services import move_pending_to_available
 from apps.stock.models import StockMovement
 from .models import Order
 from .serializers_admin import AdminOrderListSerializer, AdminOrderDetailSerializer
-
-logger = logging.getLogger(__name__)
 
 
 def _restock_order(order):
@@ -98,17 +93,6 @@ class AdminOrderStatusUpdateView(APIView):
             order.save(update_fields=fields)
 
         order.set_status(new_status, by_user=request.user, note=note)
-
-        if new_status == Order.Status.LIVREE and old_status != Order.Status.LIVREE:
-            for sub in order.suborders.filter(seller__isnull=False, seller_payout_total__gt=0):
-                try:
-                    move_pending_to_available(
-                        sub.seller, sub.seller_payout_total,
-                        order=order, suborder=sub,
-                        note=f"Commande {order.number} livree",
-                    )
-                except Exception:
-                    logger.exception("Auto-move payout echoue pour SubOrder %s", sub.number)
 
         notify(
             order.user, kind="order_status",

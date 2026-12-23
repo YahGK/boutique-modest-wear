@@ -6,10 +6,13 @@ Commandes, sous-commandes (par vendeur) et articles.
 - OrderItem : ligne de commande avec SNAPSHOT FIGÉ des mesures
 - OrderStatusHistory : historique des transitions
 """
+import logging
 import uuid
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
+
+logger = logging.getLogger(__name__)
 
 
 def generate_order_number():
@@ -75,6 +78,24 @@ class Order(models.Model):
             order=self, from_status=previous, to_status=new_status,
             changed_by=by_user, note=note,
         )
+        # Auto-move payout a la livraison (centralise ici, plus dans la vue admin)
+        if new_status == self.Status.LIVREE and previous != self.Status.LIVREE:
+            self._release_pending_to_available(by_user=by_user)
+
+    def _release_pending_to_available(self, *, by_user=None):
+        """Deplace pending -> available pour les sous-commandes de cette commande."""
+        from apps.payouts.services import move_pending_to_available
+        for sub in self.suborders.filter(
+            seller__isnull=False, seller_payout_total__gt=0
+        ):
+            try:
+                move_pending_to_available(
+                    sub.seller, sub.seller_payout_total,
+                    order=self, suborder=sub,
+                    note=f"Commande {self.number} livree",
+                )
+            except Exception:
+                logger.exception("Auto-move payout echoue pour SubOrder %s", sub.number)
 
 
 class SubOrder(models.Model):
