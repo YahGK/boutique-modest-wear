@@ -3,7 +3,16 @@ import { Link } from 'react-router-dom'
 import api from '../../lib/api'
 
 export function BecomeSeller() {
-  const [form, setForm] = useState({ commercial_name: '', phone: '', city: '', description: '' })
+  const [form, setForm] = useState({
+    commercial_name: '',
+    email: '',
+    phone: '',
+    city: '',
+    country: 'Djibouti',
+    address: '',
+    manager_name: '',
+    activity_description: '',
+  })
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
@@ -20,7 +29,14 @@ export function BecomeSeller() {
       await api.post('/seller-applications/', form)
       setSuccess(true)
     } catch (err: any) {
-      setError(err?.response?.data?.detail || "Erreur lors de l'envoi. Réessayez.")
+      const d = err?.response?.data
+      let msg = "Erreur lors de l'envoi. Réessayez."
+      if (typeof d === 'string') msg = d
+      else if (d?.detail) msg = d.detail
+      else if (d && typeof d === 'object') {
+        msg = Object.entries(d).map(([k, v]) => `${k} : ${Array.isArray(v) ? v.join(', ') : v}`).join(' • ')
+      }
+      setError(msg)
     } finally {
       setSubmitting(false)
     }
@@ -73,22 +89,76 @@ export function BecomeSeller() {
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-[10px] font-bold tracking-[.18em] uppercase text-muted mb-2">
-              Téléphone
+              Email *
+            </label>
+            <input
+              type="email"
+              name="email"
+              value={form.email}
+              onChange={handleChange}
+              required
+              className="w-full border border-line bg-surface px-3 py-2 text-[13px] outline-none focus:border-accent"
+            />
+          </div>
+          <div>
+            <label className="block text-[10px] font-bold tracking-[.18em] uppercase text-muted mb-2">
+              Téléphone *
             </label>
             <input
               name="phone"
               value={form.phone}
+              onChange={handleChange}
+              required
+              className="w-full border border-line bg-surface px-3 py-2 text-[13px] outline-none focus:border-accent"
+            />
+          </div>
+        </div>
+
+        <div className="grid sm:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-[10px] font-bold tracking-[.18em] uppercase text-muted mb-2">
+              Ville *
+            </label>
+            <input
+              name="city"
+              value={form.city}
+              onChange={handleChange}
+              required
+              className="w-full border border-line bg-surface px-3 py-2 text-[13px] outline-none focus:border-accent"
+            />
+          </div>
+          <div>
+            <label className="block text-[10px] font-bold tracking-[.18em] uppercase text-muted mb-2">
+              Pays
+            </label>
+            <input
+              name="country"
+              value={form.country}
+              onChange={handleChange}
+              className="w-full border border-line bg-surface px-3 py-2 text-[13px] outline-none focus:border-accent"
+            />
+          </div>
+        </div>
+
+        <div className="grid sm:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-[10px] font-bold tracking-[.18em] uppercase text-muted mb-2">
+              Nom du responsable
+            </label>
+            <input
+              name="manager_name"
+              value={form.manager_name}
               onChange={handleChange}
               className="w-full border border-line bg-surface px-3 py-2 text-[13px] outline-none focus:border-accent"
             />
           </div>
           <div>
             <label className="block text-[10px] font-bold tracking-[.18em] uppercase text-muted mb-2">
-              Ville
+              Adresse
             </label>
             <input
-              name="city"
-              value={form.city}
+              name="address"
+              value={form.address}
               onChange={handleChange}
               className="w-full border border-line bg-surface px-3 py-2 text-[13px] outline-none focus:border-accent"
             />
@@ -100,8 +170,8 @@ export function BecomeSeller() {
             Présentez votre activité
           </label>
           <textarea
-            name="description"
-            value={form.description}
+            name="activity_description"
+            value={form.activity_description}
             onChange={handleChange}
             rows={5}
             className="w-full border border-line bg-surface px-3 py-2 text-[13px] outline-none focus:border-accent"

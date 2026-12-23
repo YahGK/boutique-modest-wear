@@ -17,9 +17,10 @@ interface StorePublic {
 export function Boutique() {
   const { slug } = useParams<{ slug: string }>()
 
+  const BOUTIQUE_API_PATH = '/boutiques'  // ← à adapter selon diagnostic (ex. '/stores')
   const { data: store, isLoading, error } = useQuery<StorePublic>({
     queryKey: ['boutique-public', slug],
-    queryFn: async () => (await api.get(`/boutiques/${slug}/`)).data,
+    queryFn: async () => (await api.get(`${BOUTIQUE_API_PATH}/${slug}/`)).data,
     enabled: !!slug,
   })
 

@@ -1,8 +1,8 @@
 export function Announcement() {
   return (
-    <div className="bg-ink text-white text-center py-2 px-4 text-[10px] tracking-[.16em] uppercase">
-      Une allure qui vous ressemble{' '}
-      <strong className="text-[#e6c3a8] font-semibold">? Livraison offerte d?s 100 ?</strong>
+    <div className="bg-ink text-paper text-center py-2.5 px-4 text-[10px] tracking-[.18em] uppercase">
+      Livraison offerte dès 100 € —{' '}
+      <strong className="text-accent font-semibold">Nouvelle collection disponible</strong>
     </div>
   )
 }

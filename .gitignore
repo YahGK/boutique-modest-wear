@@ -9,3 +9,14 @@ backend/media/
 tmp_facture_*.pdf
 *.bak
 *-dump*.txt
+
+*.disabled
+*.broken
+*.bak*
+__pycache__/
+*.pyc
+db.sqlite3
+.env
+.venv/
+node_modules/
+

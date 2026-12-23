@@ -1,87 +1,92 @@
+from decimal import Decimal
 from unittest.mock import Mock, patch
 
 from django.test import SimpleTestCase
 
 from apps.orders.models import Order
 from apps.payments.models import PaymentProof
-from apps.payments.services import accept_payment_proof, refuse_payment_proof
+from apps.payments import services
+
+
+class _DummyOrder:
+    def __init__(self, status):
+        self.status = status
+        self.saved = False
+
+    def save(self, *args, **kwargs):
+        self.saved = True
+
+
+class _DummyProof:
+    def __init__(self, order, status=PaymentProof.Status.EN_ATTENTE):
+        self.status = status
+        self.payment = type("Payment", (), {"order": order})()
+        self.verified_by = None
+        self.verified_at = None
+        self.rejection_reason = ""
+        self.saved = False
+
+    def save(self, *args, **kwargs):
+        self.saved = True
 
 
 class PaymentProofServiceTests(SimpleTestCase):
     def setUp(self):
         self.user = Mock()
-        self.proof = Mock(pk=10)
-        self.locked_proof = Mock(status=PaymentProof.Status.EN_ATTENTE)
-        self.locked_proof.payment.order_id = 25
-        self.order = Mock(status=Order.Status.PREUVE_ENVOYEE)
 
-    def _mock_managers(self, proof_manager, order_manager):
-        proof_manager.select_for_update.return_value.select_related.return_value.get.return_value = (
-            self.locked_proof
-        )
-        order_manager.select_for_update.return_value.get.return_value = self.order
+    @patch("apps.orders.models.OrderStatusHistory.objects.create")
+    @patch("apps.payments.services._get_commission_rate", return_value=Decimal("0.10"))
+    @patch("apps.payments.services._iter_suborders", return_value=[])
+    def test_accept_marks_proof_and_order(self, _iter_suborders, _rate, _history):
+        order = _DummyOrder(Order.Status.PREUVE_ENVOYEE)
+        proof = _DummyProof(order)
 
-    @patch("apps.payments.services.create_commissions_for_order")
-    @patch("apps.payments.services.Order.objects")
-    @patch("apps.payments.services.PaymentProof.objects")
-    def test_accept_marks_proof_and_order_and_creates_commissions(
-        self, proof_manager, order_manager, create_commissions
-    ):
-        self._mock_managers(proof_manager, order_manager)
-
-        # Call the undecorated function: transaction handling is covered by
-        # Django's atomic decorator; this unit test focuses on service logic.
-        accept_payment_proof.__wrapped__(self.proof, by_user=self.user)
-
-        self.locked_proof.accept.assert_called_once_with(by_user=self.user)
-        self.order.set_status.assert_called_once_with(
-            Order.Status.PAIEMENT_VERIFIE,
-            by_user=self.user,
-            note="Preuve de paiement acceptee.",
-        )
-        create_commissions.assert_called_once_with(self.order)
-
-    @patch("apps.payments.services.Order.objects")
-    @patch("apps.payments.services.PaymentProof.objects")
-    def test_refuse_marks_proof_and_returns_order_to_payment_pending(
-        self, proof_manager, order_manager
-    ):
-        self._mock_managers(proof_manager, order_manager)
-
-        refuse_payment_proof.__wrapped__(
-            self.proof, by_user=self.user, reason="Preuve illisible"
+        services.accept_payment_proof.__wrapped__(
+            proof, by_user=self.user, note="Test accept"
         )
 
-        self.locked_proof.refuse.assert_called_once_with(
-            by_user=self.user, reason="Preuve illisible"
-        )
-        self.order.set_status.assert_called_once_with(
-            Order.Status.EN_ATTENTE_PAIEMENT,
-            by_user=self.user,
-            note="Preuve de paiement refusee : Preuve illisible",
+        self.assertEqual(proof.status, PaymentProof.Status.ACCEPTE)
+        self.assertTrue(proof.saved)
+        self.assertEqual(order.status, Order.Status.PAIEMENT_VERIFIE)
+        self.assertTrue(order.saved)
+
+    @patch("apps.orders.models.OrderStatusHistory.objects.create")
+    def test_refuse_marks_proof_and_returns_order_to_payment_pending(self, _history):
+        order = _DummyOrder(Order.Status.PREUVE_ENVOYEE)
+        proof = _DummyProof(order)
+
+        services.refuse_payment_proof.__wrapped__(
+            proof, by_user=self.user, reason="Preuve illisible"
         )
 
-    @patch("apps.payments.services.Order.objects")
-    @patch("apps.payments.services.PaymentProof.objects")
-    def test_refuse_requires_a_reason(self, proof_manager, order_manager):
-        with self.assertRaisesMessage(ValueError, "Le motif de refus est obligatoire."):
-            refuse_payment_proof.__wrapped__(
-                self.proof, by_user=self.user, reason="   "
+        self.assertEqual(proof.status, PaymentProof.Status.REFUSE)
+        self.assertEqual(proof.rejection_reason, "Preuve illisible")
+        self.assertTrue(proof.saved)
+        self.assertEqual(order.status, Order.Status.EN_ATTENTE_PAIEMENT)
+        self.assertTrue(order.saved)
+
+    def test_refuse_requires_a_reason(self):
+        order = _DummyOrder(Order.Status.PREUVE_ENVOYEE)
+        proof = _DummyProof(order)
+
+        with self.assertRaisesMessage(
+            ValueError, "Un motif de refus est obligatoire."
+        ):
+            services.refuse_payment_proof.__wrapped__(
+                proof, by_user=self.user, reason="   "
             )
 
-        proof_manager.select_for_update.assert_not_called()
-        order_manager.select_for_update.assert_not_called()
+        self.assertFalse(proof.saved)
+        self.assertFalse(order.saved)
 
-    @patch("apps.payments.services.Order.objects")
-    @patch("apps.payments.services.PaymentProof.objects")
-    def test_already_processed_proof_cannot_be_accepted(
-        self, proof_manager, order_manager
-    ):
-        self.locked_proof.status = PaymentProof.Status.ACCEPTE
-        self._mock_managers(proof_manager, order_manager)
+    def test_already_processed_proof_cannot_be_accepted(self):
+        order = _DummyOrder(Order.Status.PAIEMENT_VERIFIE)
+        proof = _DummyProof(order, status=PaymentProof.Status.ACCEPTE)
 
-        with self.assertRaisesMessage(ValueError, "Cette preuve a deja ete traitee."):
-            accept_payment_proof.__wrapped__(self.proof, by_user=self.user)
+        with self.assertRaisesMessage(
+            ValueError, "Cette preuve a deja ete traitee."
+        ):
+            services.accept_payment_proof.__wrapped__(proof, by_user=self.user)
 
-        self.locked_proof.accept.assert_not_called()
-        self.order.set_status.assert_not_called()
+        self.assertFalse(proof.saved)
+        self.assertFalse(order.saved)

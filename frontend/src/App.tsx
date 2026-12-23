@@ -1,6 +1,5 @@
-﻿import { Routes, Route, Outlet } from 'react-router-dom'
+import { Routes, Route, Outlet , Navigate} from 'react-router-dom'
 import { Announcement } from './components/layout/Announcement'
-import { ThemePreviewBar } from './components/layout/ThemePreviewBar'
 import { Header } from './components/layout/Header'
 import { Footer } from './components/layout/Footer'
 import { Home } from './pages/Home'
@@ -36,6 +35,7 @@ import { AdminPromotions } from './pages/admin/Promotions'
 import { AdminMessages } from './pages/admin/Messages'
 import { AdminSettings } from './pages/admin/Settings'
 import { AdminPlaceholder } from './pages/admin/Placeholder'
+import { AdminInvoices } from './pages/admin/Invoices'
 import { SellerLayout } from './layouts/SellerLayout'
 import { RequireSeller } from './components/vendeur/RequireSeller'
 import { SellerDashboard } from './pages/vendeur/Dashboard'
@@ -61,12 +61,15 @@ import { ClientMeasurements } from './pages/client/Measurements'
 import { ClientNotifications } from './pages/client/Notifications'
 import { ClientDisputes } from './pages/client/Disputes'
 import { ClientInvoices } from './pages/client/Invoices'
+import { Contact } from './pages/public/Contact'
+import { Boutique } from './pages/public/Boutique'
+import { BecomeSeller } from './pages/public/BecomeSeller'
+import { Shop } from './pages/public/Shop'
 
 function PublicLayout() {
   return (
     <>
       <Announcement />
-      <ThemePreviewBar />
       <Header />
       <Outlet />
       <Footer />
@@ -106,7 +109,8 @@ export default function App() {
         <Route path="promotions" element={<AdminPromotions />} />
         <Route path="messages" element={<AdminMessages />} />
         <Route path="parametres" element={<AdminSettings />} />
-        <Route path="factures" element={<AdminPlaceholder title="Factures" />} />
+        <Route path="factures" element={<AdminInvoices />} />
+        <Route path="shipping" element={<Navigate to="/admin/livraisons" replace />} />
         <Route path="*" element={<AdminPlaceholder title="Page introuvable" />} />
       </Route>
 
@@ -151,6 +155,10 @@ export default function App() {
       </Route>
       <Route element={<PublicLayout />}>
         <Route path="/" element={<Home />} />
+        <Route path="/boutique" element={<Shop />} />
+        <Route path="/boutiques/:slug" element={<Boutique />} />
+        <Route path="/devenir-vendeur" element={<BecomeSeller />} />
+        <Route path="/contact" element={<Contact />} />
         <Route path="/produit/:slug" element={<ProductDetailPage />} />
         <Route path="/panier" element={<CartPage />} />
         <Route path="/favoris" element={<FavoritesPage />} />

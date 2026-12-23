@@ -1,10 +1,12 @@
-﻿from django.contrib import admin
+from django.contrib import admin
 from django.urls import path, include, re_path
 from django.conf import settings
 from django.views.static import serve
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 urlpatterns = [
+    path("api/seller-applications/", include("apps.sellers.urls_public")),
+    path("api/boutiques/", include("apps.stores.urls_public")),
     path("admin/", admin.site.urls),
 
     # Auth

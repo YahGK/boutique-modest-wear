@@ -31,15 +31,10 @@ export function Home() {
                   'Des pièces choisies avec soin, des matières nobles et des lignes intemporelles. Une mode pudique et raffinée, pour chaque moment de votre vie.'}
               </p>
               <div className="flex flex-wrap gap-3 mt-2">
-                <Link to="/boutique" className="btn">
-                  Découvrir la collection
-                </Link>
-                <a href="#categories" className="btn btn-outline">
-                  Explorer les univers
-                </a>
+                <Link to="/boutique" className="btn">Découvrir la collection</Link>
+                <a href="#categories" className="btn btn-outline">Explorer les univers</a>
               </div>
             </div>
-
             <div className="relative bg-paper-warm overflow-hidden min-h-[360px] lg:min-h-0">
               <img
                 src={hero?.image || 'https://images.unsplash.com/photo-1539109136881-3be0616acf4b?auto=format&fit=crop&w=1200&q=85'}
@@ -63,9 +58,7 @@ export function Home() {
         <div className="shell">
           <div className="flex flex-wrap lg:flex-nowrap items-end justify-between gap-4 lg:gap-6 mb-8 lg:mb-10">
             <div>
-              <div className="text-[10px] font-bold tracking-[.22em] uppercase text-accent-dark mb-3">
-                — Univers
-              </div>
+              <div className="text-[10px] font-bold tracking-[.22em] uppercase text-accent-dark mb-3">— Univers</div>
               <h2 className="font-display font-normal text-[clamp(32px,4vw,52px)] leading-[1.05] tracking-[-.02em]">
                 Pour <em className="italic text-accent">chaque</em> moment.
               </h2>
@@ -74,7 +67,6 @@ export function Home() {
               Du quotidien aux grandes occasions, une sélection pensée pour la pudeur et le raffinement.
             </p>
           </div>
-
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 lg:gap-5">
             {[
               { label: 'Femme', sub: 'Élégance au quotidien', genre: 'femme',
@@ -113,18 +105,13 @@ export function Home() {
         <div className="shell">
           <div className="flex flex-wrap lg:flex-nowrap items-end justify-between gap-4 lg:gap-6 mb-8 lg:mb-10">
             <div>
-              <div className="text-[10px] font-bold tracking-[.22em] uppercase text-accent-dark mb-3">
-                — Sélection
-              </div>
+              <div className="text-[10px] font-bold tracking-[.22em] uppercase text-accent-dark mb-3">— Sélection</div>
               <h2 className="font-display font-normal text-[clamp(32px,4vw,52px)] leading-[1.05] tracking-[-.02em]">
                 Les pièces <em className="italic text-accent">du moment.</em>
               </h2>
             </div>
-            <Link to="/boutique" className="text-link">
-              Tout voir <span>→</span>
-            </Link>
+            <Link to="/boutique" className="text-link">Tout voir <span>→</span></Link>
           </div>
-
           {isLoading ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 lg:gap-6">
               {Array.from({ length: 8 }).map((_, i) => (
@@ -158,9 +145,7 @@ export function Home() {
               />
             </div>
             <div className="flex flex-col justify-center gap-4 p-[clamp(32px,5vw,64px)]">
-              <div className="text-[10px] font-bold tracking-[.22em] uppercase text-accent-dark">
-                — L'esprit de la maison
-              </div>
+              <div className="text-[10px] font-bold tracking-[.22em] uppercase text-accent-dark">— L'esprit de la maison</div>
               <h2 className="font-display font-normal text-[clamp(28px,3.5vw,44px)] leading-[1.05]">
                 Moins, mais mieux.<br />
                 <em className="italic text-accent">Et toujours avec style.</em>
@@ -168,9 +153,7 @@ export function Home() {
               <p className="max-w-[420px] text-muted text-[14px] leading-[1.85]">
                 Nous croyons aux vêtements qui traversent les saisons : des coupes soignées, des matières agréables et des détails qui font la différence. Découvrez une sélection pensée pour durer.
               </p>
-              <Link to="/boutique" className="btn btn-gold self-start mt-2">
-                Découvrir la maison
-              </Link>
+              <Link to="/boutique" className="btn btn-gold self-start mt-2">Découvrir la maison</Link>
             </div>
           </div>
         </div>
@@ -178,9 +161,7 @@ export function Home() {
 
       {/* NEWSLETTER */}
       <section className="bg-ink text-paper py-16 px-4 text-center">
-        <div className="text-[10px] font-bold tracking-[.22em] uppercase text-accent mb-3">
-          — La lettre de la maison
-        </div>
+        <div className="text-[10px] font-bold tracking-[.22em] uppercase text-accent mb-3">— La lettre de la maison</div>
         <h2 className="font-display font-normal text-[clamp(28px,3.5vw,40px)] leading-[1.15] mb-3">
           Une touche d'élégance<br />
           <em className="italic text-accent">dans votre boîte mail.</em>
@@ -188,10 +169,7 @@ export function Home() {
         <p className="text-white/75 text-[14px] max-w-[420px] mx-auto mb-6">
           Recevez nos nouveautés, nos inspirations et nos offres en avant-première.
         </p>
-        <form
-          className="flex max-w-[480px] mx-auto border-b border-accent"
-          onSubmit={(e) => e.preventDefault()}
-        >
+        <form className="flex max-w-[480px] mx-auto border-b border-accent" onSubmit={(e) => e.preventDefault()}>
           <input
             type="email"
             placeholder="Votre adresse e-mail"

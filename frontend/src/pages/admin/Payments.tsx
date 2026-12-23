@@ -11,7 +11,6 @@ interface Proof {
   order?: { number: string; total: string }
   amount?: string
   created_at?: string
-  file?: string
 }
 
 export function AdminPayments() {
@@ -21,7 +20,6 @@ export function AdminPayments() {
 
   const { data, isLoading } = useAdminList<Proof>('/admin/payments/proofs/', { status: 'en_attente' })
   const proofs = unwrapList<Proof>(data)
-
   const refresh = () => qc.invalidateQueries({ queryKey: ['admin-list'] })
 
   const accept = async (id: number) => {
@@ -38,9 +36,7 @@ export function AdminPayments() {
     if (!refuseId || !reason.trim()) return
     try {
       await api.post(`/admin/payments/proofs/${refuseId}/refuse/`, { rejection_reason: reason })
-      setRefuseId(null)
-      setReason('')
-      refresh()
+      setRefuseId(null); setReason(''); refresh()
     } catch (e: any) {
       alert(e?.response?.data?.detail || 'Erreur')
     }
@@ -49,14 +45,10 @@ export function AdminPayments() {
   return (
     <div>
       <AdminPageHeader kicker="Paiements" title="Preuves à vérifier" subtitle="Acceptez ou refusez les justificatifs de paiement" />
-
       {isLoading ? (
         <div className="py-10 text-muted">Chargement…</div>
       ) : proofs.length === 0 ? (
-        <div className="store-empty">
-          <h2>Aucune preuve en attente</h2>
-          <p>Toutes les preuves ont été traitées.</p>
-        </div>
+        <div className="store-empty"><h2>Aucune preuve en attente</h2><p>Toutes les preuves ont été traitées.</p></div>
       ) : (
         <div className="border border-line">
           <table className="w-full text-[12px]">
@@ -84,21 +76,15 @@ export function AdminPayments() {
           </table>
         </div>
       )}
-
       {refuseId && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
           <div className="bg-paper border border-line p-6 max-w-md w-full">
             <h3 className="font-display text-[22px] mb-4">Motif du refus</h3>
-            <textarea
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              rows={4}
-              placeholder="Expliquez pourquoi la preuve est refusée…"
-              className="w-full border border-line bg-surface px-3 py-2 text-[13px] outline-none focus:border-accent mb-4"
-            />
+            <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={4} placeholder="Expliquez pourquoi la preuve est refusée…"
+              className="w-full border border-line bg-surface px-3 py-2 text-[13px] outline-none focus:border-accent mb-4" />
             <div className="flex gap-2 justify-end">
               <button onClick={() => { setRefuseId(null); setReason('') }} className="btn btn-outline btn-sm">Annuler</button>
-              <button onClick={refuse} disabled={!reason.trim()} className="btn btn-sm">Confirmer le refus</button>
+              <button onClick={refuse} disabled={!reason.trim()} className="btn btn-sm">Confirmer</button>
             </div>
           </div>
         </div>

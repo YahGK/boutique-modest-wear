@@ -1,91 +1,136 @@
-﻿import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import api from '../../lib/api'
-import { fmtDateTime } from '../../lib/adminHelpers'
-import { PageHeader } from '../../components/admin/PageHeader'
-import { DataTable, type Column } from '../../components/admin/DataTable'
-import { StatusPill } from '../../components/admin/StatusPill'
+import { AdminPageHeader } from '../../components/admin/AdminPageHeader'
+import { useAdminList, unwrapList } from '../../hooks/useAdminList'
 
 interface Review {
   id: number
-  product: number
-  product_name: string | null
-  user: number
-  user_email: string
+  product_name?: string
+  product?: { name: string; slug: string }
+  user_email?: string
+  user?: { email: string }
   rating: number
-  comment: string
-  is_approved: boolean
-  created_at: string
+  comment?: string
+  is_approved?: boolean
+  status?: string
+  created_at?: string
+}
+
+function Stars({ value }: { value: number }) {
+  return (
+    <span className="text-accent">
+      {'★'.repeat(value)}{'☆'.repeat(5 - value)}
+    </span>
+  )
 }
 
 export function AdminReviews() {
   const qc = useQueryClient()
-  const [filter, setFilter] = useState<'all' | 'pending' | 'approved'>('all')
-  const [search, setSearch] = useState('')
+  const [tab, setTab] = useState<'pending' | 'all'>('pending')
 
-  const { data, isLoading } = useQuery<Review[]>({
-    queryKey: ['admin-reviews'],
-    queryFn: async () => {
-      const r = await api.get('/admin/reviews/')
-      return Array.isArray(r.data) ? r.data : r.data?.value ?? []
-    },
-  })
+  const { data, isLoading, isError, error } = useAdminList<Review>(
+    '/admin/reviews/',
+    tab === 'pending' ? { is_approved: 'false' } : undefined
+  )
+  const reviews = unwrapList<Review>(data)
+  const refresh = () => qc.invalidateQueries({ queryKey: ['admin-list'] })
 
-  const invalidate = () => qc.invalidateQueries({ queryKey: ['admin-reviews'] })
-  const approve = useMutation({ mutationFn: async (id: number) => { await api.post(`/admin/reviews/${id}/approve/`) }, onSuccess: invalidate })
-  const reject = useMutation({ mutationFn: async (id: number) => { await api.post(`/admin/reviews/${id}/reject/`) }, onSuccess: invalidate })
-  const remove = useMutation({ mutationFn: async (id: number) => { await api.delete(`/admin/reviews/${id}/`) }, onSuccess: invalidate })
+  const approve = async (id: number) => {
+    try {
+      await api.post(`/admin/reviews/${id}/approve/`)
+      refresh()
+    } catch (e: any) { alert(e?.response?.data?.detail || 'Erreur') }
+  }
 
-  const reviews = useMemo(() => {
-    if (!data) return []
-    let list = data
-    if (filter === 'pending') list = list.filter((r) => !r.is_approved)
-    if (filter === 'approved') list = list.filter((r) => r.is_approved)
-    if (search) {
-      const q = search.toLowerCase()
-      list = list.filter((r) => `${r.product_name ?? ''} ${r.user_email} ${r.comment}`.toLowerCase().includes(q))
-    }
-    return list
-  }, [data, filter, search])
+  const reject = async (id: number) => {
+    if (!confirm('Rejeter cet avis ?')) return
+    try {
+      await api.post(`/admin/reviews/${id}/reject/`)
+      refresh()
+    } catch (e: any) { alert(e?.response?.data?.detail || 'Erreur') }
+  }
 
-  const columns: Column<Review>[] = [
-    { key: 'product', label: 'Produit', render: (r) => <strong>{r.product_name ?? '—'}</strong> },
-    { key: 'user', label: 'Auteur', render: (r) => r.user_email },
-    { key: 'rating', label: 'Note', render: (r) => <span className="text-[#a38a6c]">{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}</span> },
-    { key: 'comment', label: 'Commentaire', render: (r) => <span className="text-[10px]">{r.comment.slice(0, 80)}{r.comment.length > 80 ? '…' : ''}</span> },
-    { key: 'approved', label: 'Statut', render: (r) => <StatusPill status={r.is_approved ? 'approved' : 'pending'} gender="m" /> },
-    { key: 'date', label: 'Posté le', render: (r) => fmtDateTime(r.created_at) },
-    {
-      key: 'actions',
-      label: 'Actions',
-      render: (r) => (
-        <div className="flex gap-1.5">
-          {!r.is_approved && (
-            <button onClick={() => approve.mutate(r.id)} className="border border-[#e1e7d8] bg-[#f0f2eb] text-[#607052] rounded px-2 py-1 text-[10px] hover:opacity-80">Approuver</button>
-          )}
-          {r.is_approved && (
-            <button onClick={() => reject.mutate(r.id)} className="border border-[#ece6de] bg-white text-[#877968] rounded px-2 py-1 text-[10px] hover:bg-[#f5f0e8]">Dépublier</button>
-          )}
-          <button onClick={() => { if (confirm('Supprimer cet avis ?')) remove.mutate(r.id) }} className="border border-[#f0dfdc] bg-[#f8efed] text-[#a46a62] rounded px-2 py-1 text-[10px] hover:opacity-80">Suppr.</button>
-        </div>
-      ),
-    },
-  ]
+  const remove = async (id: number) => {
+    if (!confirm('Supprimer définitivement cet avis ?')) return
+    try {
+      await api.delete(`/admin/reviews/${id}/`)
+      refresh()
+    } catch (e: any) { alert(e?.response?.data?.detail || 'Erreur') }
+  }
+
+  if (isError) {
+    return (
+      <div className="border border-red-300 bg-red-50 text-red-700 p-4 text-[12px]">
+        Erreur API : {(error as any)?.response?.status} — {(error as any)?.response?.data?.detail || 'Endpoint introuvable ou accès refusé'}
+      </div>
+    )
+  }
 
   return (
     <div>
-      <PageHeader title="Avis" subtitle="Modération des avis clients." />
-      <div className="flex flex-wrap gap-3 mb-4">
-        <input type="search" placeholder="Rechercher…" value={search} onChange={(e) => setSearch(e.target.value)} className="border border-[#e8e0d6] rounded-lg px-3 py-2 text-xs bg-[#fffdfa] w-full sm:w-auto sm:w-full sm:w-auto sm:min-w-[240px]" />
-        <select value={filter} onChange={(e) => setFilter(e.target.value as 'all' | 'pending' | 'approved')} className="border border-[#e8e0d6] rounded-lg px-3 py-2 text-xs bg-[#fffdfa]">
-          <option value="all">Tous</option>
-          <option value="pending">À modérer</option>
-          <option value="approved">Publiés</option>
-        </select>
-        <span className="text-xs text-[#9a9085] self-center ml-auto">{reviews.length} avis</span>
+      <AdminPageHeader kicker="Communauté" title="Avis clients" subtitle="Modérez les avis laissés sur les produits" />
+
+      <div className="flex gap-2 mb-6">
+        <button
+          onClick={() => setTab('pending')}
+          className={`px-4 py-2 text-[11px] font-bold tracking-[.14em] uppercase border ${
+            tab === 'pending'
+              ? 'bg-ink text-paper border-ink'
+              : 'bg-surface text-ink border-line hover:border-accent'
+          }`}
+        >
+          À modérer
+        </button>
+        <button
+          onClick={() => setTab('all')}
+          className={`px-4 py-2 text-[11px] font-bold tracking-[.14em] uppercase border ${
+            tab === 'all'
+              ? 'bg-ink text-paper border-ink'
+              : 'bg-surface text-ink border-line hover:border-accent'
+          }`}
+        >
+          Tous les avis
+        </button>
       </div>
-      {isLoading ? <div className="text-sm text-[#92877c]">Chargement…</div> : (
-        <DataTable columns={columns} rows={reviews} keyExtractor={(r) => r.id} emptyText="Aucun avis." />
+
+      {isLoading ? (
+        <div className="py-10 text-muted">Chargement…</div>
+      ) : reviews.length === 0 ? (
+        <div className="store-empty">
+          <h2>{tab === 'pending' ? 'Aucun avis en attente' : 'Aucun avis'}</h2>
+          <p>{tab === 'pending' ? 'Tous les avis ont été modérés.' : 'Aucun avis pour le moment.'}</p>
+        </div>
+      ) : (
+        <div className="grid gap-4">
+          {reviews.map((r) => (
+            <div key={r.id} className="border border-line p-4 bg-surface">
+              <div className="flex justify-between items-start gap-4 mb-2">
+                <div>
+                  <div className="font-display text-[18px] font-medium">
+                    {r.product?.name || r.product_name || '—'}
+                  </div>
+                  <div className="text-[11px] text-muted">
+                    {r.user?.email || r.user_email || '—'} · {r.created_at ? new Date(r.created_at).toLocaleDateString('fr-FR') : '—'}
+                  </div>
+                </div>
+                <Stars value={r.rating} />
+              </div>
+              {r.comment && (
+                <p className="text-[13px] text-ink leading-[1.7] mb-3">{r.comment}</p>
+              )}
+              <div className="flex gap-2 justify-end">
+                {(r.is_approved === false || r.status === 'pending') && (
+                  <>
+                    <button onClick={() => approve(r.id)} className="btn btn-gold btn-sm">Approuver</button>
+                    <button onClick={() => reject(r.id)} className="btn btn-outline btn-sm">Rejeter</button>
+                  </>
+                )}
+                <button onClick={() => remove(r.id)} className="btn btn-outline btn-sm">Supprimer</button>
+              </div>
+            </div>
+          ))}
+        </div>
       )}
     </div>
   )
