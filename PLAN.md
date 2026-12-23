@@ -43,3 +43,16 @@
 | Admin | admin@boutique.test | Admin123!Test |
 | Vendeur | vendeur1@test.com | Vendeur123!Test |
 | Client | client-test@test.com | Test123!Test |
+---
+
+## ✅ Complété le 23 décembre 2026
+
+- **`/forgot-password` + `/reset-password`** : parcours complet frontend branché sur `/api/auth/password-reset/` + `/confirm/`
+- **Super-admin distinct** :
+  - `User.Role.SUPER_ADMIN = "super_admin"` ajouté
+  - `is_admin` inclut super_admin (rétrocompatibilité `IsAdmin`)
+  - `is_super_admin` property + permission `IsSuperAdmin` créées
+  - `admin@boutique.test` promu en super_admin
+  - Migration `accounts.0004_alter_user_role` appliquée
+
+**Projet fonctionnellement complet côté code.** Items restants = infra (SMTP prod, S3/Cloudinary, paiement en ligne).

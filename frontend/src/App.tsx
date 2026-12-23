@@ -13,6 +13,8 @@ import { Login } from './pages/auth/Login'
 import { Register } from './pages/auth/Register'
 import { VerifyEmail } from './pages/auth/VerifyEmail'
 import { Logout } from './pages/auth/Logout'
+import { ForgotPassword } from './pages/auth/ForgotPassword'
+import { ResetPassword } from './pages/auth/ResetPassword'
 import { AdminLayout } from './layouts/AdminLayout'
 import { RequireAdmin } from './components/admin/RequireAdmin'
 import { AdminDashboard } from './pages/admin/Dashboard'
@@ -165,6 +167,8 @@ export default function App() {
         <Route path="/checkout" element={<CheckoutPage />} />
         <Route path="/commande/:number/paiement" element={<OrderPaymentPage />} />
         <Route path="/login" element={<Login />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/register" element={<Register />} />
         <Route path="/verify-email" element={<VerifyEmail />} />
         <Route path="/logout" element={<Logout />} />

@@ -1,4 +1,4 @@
-﻿from django.contrib.auth.models import AbstractUser, BaseUserManager
+from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
 from django.db.models import Q
 
@@ -28,6 +28,7 @@ class User(AbstractUser):
         VENDEUR = "vendeur", "Vendeur"
         MANAGER = "manager", "Gestionnaire"
         ADMIN = "admin", "Administrateur"
+        SUPER_ADMIN = "super_admin", "Super administrateur"
 
     email = models.EmailField("email", unique=True)
     username = models.CharField(max_length=150, unique=True, blank=True)
@@ -62,12 +63,16 @@ class User(AbstractUser):
         return self.role == self.Role.VENDEUR
 
     @property
+    def is_super_admin(self):
+        return self.role == self.Role.SUPER_ADMIN
+
+    @property
     def is_manager(self):
         return self.role == self.Role.MANAGER
 
     @property
     def is_admin(self):
-        return self.role == self.Role.ADMIN or self.is_superuser
+        return self.role in (self.Role.ADMIN, self.Role.SUPER_ADMIN) or self.is_superuser
 
 
 class UserProfile(models.Model):

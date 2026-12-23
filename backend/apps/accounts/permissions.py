@@ -1,4 +1,4 @@
-﻿from rest_framework.permissions import BasePermission
+from rest_framework.permissions import BasePermission
 
 
 class IsAdmin(BasePermission):
@@ -34,3 +34,9 @@ class IsOwnerOrAdmin(BasePermission):
             return obj == request.user
         owner = getattr(obj, "user", None) or getattr(obj, "owner", None)
         return owner == request.user
+
+
+class IsSuperAdmin(BasePermission):
+    """Réservé aux super administrateurs (rôle super_admin)."""
+    def has_permission(self, request, view):
+        return request.user.is_authenticated and request.user.is_super_admin

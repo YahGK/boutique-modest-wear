@@ -62,7 +62,7 @@ export interface User {
   id: number
   email: string
   username: string
-  role: 'client' | 'manager' | 'admin'
+  role: 'client' | 'vendeur' | 'manager' | 'admin' | 'super_admin'
   phone: string
   email_verified: boolean
   is_suspended: boolean
