@@ -9,7 +9,9 @@ from rest_framework.views import APIView
 from apps.notifications.utils import notify
 from apps.orders.models import Order
 from .models import Payment, PaymentProof
-from .serializers import PaymentProofSerializer, PaymentProofUploadSerializer
+from .serializers import (
+    PaymentProofSerializer, PaymentProofUploadSerializer, PaymentMethodSerializer,
+)
 
 
 class PaymentProofUploadView(APIView):
@@ -116,4 +118,16 @@ class PaymentProofListView(APIView):
         ).select_related("payment__order").order_by("-uploaded_at")
         return Response(
             PaymentProofSerializer(qs, many=True, context={"request": request}).data
+        )
+
+
+class PaymentMethodPublicListView(APIView):
+    """GET /api/payments/payment-methods/ ? methodes actives pour le client."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from .models import PaymentMethod
+        qs = PaymentMethod.objects.filter(is_active=True).order_by("display_order", "name")
+        return Response(
+            PaymentMethodSerializer(qs, many=True, context={"request": request}).data
         )

@@ -13,6 +13,13 @@ from django.db import models
 from django.utils import timezone
 
 
+def payment_method_logo_path(instance, filename):
+    """media/payment_methods/<code>/<uuid>.<ext>"""
+    ext = filename.rsplit(".", 1)[-1].lower()
+    code = instance.code or "unknown"
+    return f"payment_methods/{code}/{uuid.uuid4().hex}.{ext}"
+
+
 def payment_proof_path(instance, filename):
     """media/payment_proofs/order_<id>/<uuid>.<ext>"""
     ext = filename.rsplit(".", 1)[-1].lower()
@@ -34,8 +41,48 @@ class Payment(models.Model):
     note = models.TextField(blank=True, help_text="Instructions / référence de paiement")
     created_at = models.DateTimeField(auto_now_add=True)
 
+    payment_method = models.ForeignKey(
+        "PaymentMethod",
+        on_delete=models.PROTECT,
+        null=True, blank=True,
+        related_name="payments",
+        help_text="Methode de paiement choisie (nouveau systeme).",
+    )
+    payment_method_name_snapshot = models.CharField(max_length=100, blank=True)
+    payment_method_details_snapshot = models.TextField(blank=True)
+    payment_method_instructions_snapshot = models.TextField(blank=True)
+
     def __str__(self):
         return f"Paiement {self.order.number} ({self.get_method_display()})"
+
+
+class PaymentMethod(models.Model):
+    """Methode de paiement manuelle (Waafi, D-Money, CACBank, ...)."""
+    name = models.CharField(max_length=100, unique=True)
+    code = models.SlugField(max_length=50, unique=True)
+    logo = models.ImageField(upload_to=payment_method_logo_path, blank=True, null=True)
+    description = models.TextField(blank=True)
+    instructions = models.TextField(blank=True)
+    payment_details = models.TextField(
+        blank=True,
+        help_text="Numero commercial / IBAN / coordonnees ou envoyer l'argent. Visible par le client.",
+    )
+    legacy_method = models.CharField(
+        max_length=20, default="autre",
+        help_text="Mapping vers Payment.method (legacy : virement / mobile_money / autre).",
+    )
+    is_active = models.BooleanField(default=True)
+    display_order = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["display_order", "name"]
+        verbose_name = "Methode de paiement"
+        verbose_name_plural = "Methodes de paiement"
+
+    def __str__(self):
+        return f"{self.name} ({self.code})"
 
 
 class PaymentProof(models.Model):

@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Payment, PaymentProof
+from .models import Payment, PaymentProof, PaymentMethod
 
 
 class PaymentProofSerializer(serializers.ModelSerializer):
@@ -36,3 +36,26 @@ class PaymentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Payment
         fields = ("id", "method", "method_display", "amount", "note", "created_at", "proofs")
+
+
+class PaymentMethodSerializer(serializers.ModelSerializer):
+    logo_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PaymentMethod
+        fields = (
+            "id", "name", "code", "logo_url",
+            "description", "instructions", "payment_details",
+            "legacy_method", "is_active", "display_order",
+        )
+        read_only_fields = ("id",)
+
+    def get_logo_url(self, obj):
+        if not obj.logo:
+            return None
+        try:
+            url = obj.logo.url
+            request = self.context.get("request")
+            return request.build_absolute_uri(url) if request else url
+        except Exception:
+            return None

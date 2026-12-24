@@ -208,11 +208,32 @@ def create_order_from_cart(*, user, validated_data):
                 related_order=order, note=f"Commande {order.number}",
             )
 
-    Payment.objects.create(
-        order=order,
-        method=validated_data.get("payment_method", "virement"),
-        amount=total,
-    )
+    # Resolution de la methode de paiement (nouveau systeme PaymentMethod)
+    pm_code = (validated_data.get("payment_method_code") or "").strip()
+    pm = None
+    if pm_code:
+        try:
+            from apps.payments.models import PaymentMethod
+            pm = PaymentMethod.objects.filter(code=pm_code, is_active=True).first()
+        except Exception:
+            pm = None
+
+    if pm:
+        Payment.objects.create(
+            order=order,
+            method=pm.legacy_method or "autre",
+            amount=total,
+            payment_method=pm,
+            payment_method_name_snapshot=pm.name,
+            payment_method_details_snapshot=pm.payment_details,
+            payment_method_instructions_snapshot=pm.instructions,
+        )
+    else:
+        Payment.objects.create(
+            order=order,
+            method=validated_data.get("payment_method", "virement"),
+            amount=total,
+        )
 
     if coupon:
         coupon.used_count += 1

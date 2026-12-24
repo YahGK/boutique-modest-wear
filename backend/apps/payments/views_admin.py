@@ -14,6 +14,7 @@ from rest_framework.views import APIView
 from apps.accounts.permissions import IsManager
 from apps.notifications.utils import notify
 from .models import PaymentProof
+from .serializers import PaymentMethodSerializer
 from .serializers_admin import (
     AdminPaymentProofSerializer,
     AdminPaymentOrderSummarySerializer,
@@ -433,3 +434,63 @@ class AdminPaymentOrderDetailView(APIView):
             pk=pk,
         )
         return Response(AdminPaymentOrderDetailSerializer(order, context={"request": request}).data)
+
+
+# ???????????????????????????????????????????????????????????????????????
+#  P1 ? CRUD admin des methodes de paiement
+# ???????????????????????????????????????????????????????????????????????
+
+class AdminPaymentMethodListCreateView(APIView):
+    """GET / POST /api/admin/payments/payment-methods/."""
+    permission_classes = [IsManager]
+
+    def get(self, request):
+        from .models import PaymentMethod
+        qs = PaymentMethod.objects.all().order_by("display_order", "name")
+        return Response(
+            PaymentMethodSerializer(qs, many=True, context={"request": request}).data
+        )
+
+    def post(self, request):
+        from .models import PaymentMethod
+        ser = PaymentMethodSerializer(data=request.data, context={"request": request})
+        ser.is_valid(raise_exception=True)
+        pm = ser.save()
+        return Response(
+            PaymentMethodSerializer(pm, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class AdminPaymentMethodDetailView(APIView):
+    """GET / PATCH / DELETE /api/admin/payments/payment-methods/<id>/."""
+    permission_classes = [IsManager]
+
+    def get(self, request, pk):
+        from .models import PaymentMethod
+        pm = get_object_or_404(PaymentMethod, pk=pk)
+        return Response(PaymentMethodSerializer(pm, context={"request": request}).data)
+
+    def patch(self, request, pk):
+        from .models import PaymentMethod
+        pm = get_object_or_404(PaymentMethod, pk=pk)
+        ser = PaymentMethodSerializer(
+            pm, data=request.data, partial=True, context={"request": request}
+        )
+        ser.is_valid(raise_exception=True)
+        ser.save()
+        return Response(PaymentMethodSerializer(pm, context={"request": request}).data)
+
+    def delete(self, request, pk):
+        from .models import PaymentMethod
+        pm = get_object_or_404(PaymentMethod, pk=pk)
+        # Archive si utilisee dans des paiements, sinon supprime
+        if pm.payments.exists():
+            pm.is_active = False
+            pm.save(update_fields=["is_active"])
+            return Response({
+                "detail": "Methode archivee (utilisee dans des paiements existants).",
+                "archived": True,
+            })
+        pm.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)

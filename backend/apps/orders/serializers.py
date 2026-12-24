@@ -43,11 +43,13 @@ class OrderSerializer(serializers.ModelSerializer):
     suborders = SubOrderSerializer(many=True, read_only=True)
     status_history = OrderStatusHistorySerializer(many=True, read_only=True)
     status_display = serializers.CharField(source="get_status_display", read_only=True)
+    payment_info = serializers.SerializerMethodField()
 
     class Meta:
         model = Order
         fields = (
             "id", "number", "status", "status_display",
+            "payment_info",
             "currency", "subtotal", "discount_total", "shipping_cost", "total",
             "shipping_address_snapshot", "billing_address_snapshot",
             "created_at", "updated_at", "paid_at", "shipped_at", "delivered_at", "cancelled_at",
@@ -55,9 +57,29 @@ class OrderSerializer(serializers.ModelSerializer):
         )
 
 
+    def get_payment_info(self, obj):
+        try:
+            p = obj.payment
+        except Exception:
+            return None
+        pm = p.payment_method if p.payment_method_id else None
+        return {
+            "id": p.id,
+            "method": p.method,
+            "method_display": p.get_method_display(),
+            "amount": str(p.amount),
+            "note": p.note or "",
+            "payment_method": pm.id if pm else None,
+            "payment_method_name": p.payment_method_name_snapshot or (pm.name if pm else None),
+            "payment_method_details": p.payment_method_details_snapshot or (pm.payment_details if pm else None),
+            "payment_method_instructions": p.payment_method_instructions_snapshot or (pm.instructions if pm else None),
+        }
+
+
 class CheckoutSerializer(serializers.Serializer):
     address_id = serializers.IntegerField(required=False)
     shipping_address = serializers.DictField(required=False)
     coupon_code = serializers.CharField(required=False, allow_blank=True)
     payment_method = serializers.CharField(required=False, default="virement")
+    payment_method_code = serializers.CharField(required=False, allow_blank=True)
     note = serializers.CharField(required=False, allow_blank=True)
