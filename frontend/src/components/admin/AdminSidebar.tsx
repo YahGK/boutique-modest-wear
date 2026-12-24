@@ -36,6 +36,7 @@ const SECTIONS: MenuSection[] = [
     title: 'Finances',
     items: [
       { to: '/admin/paiements', label: 'Paiements', icon: 'card' },
+      { to: '/admin/methodes-paiement', label: 'Méthodes de paiement', icon: 'card' },
       { to: '/admin/commissions', label: 'Commissions', icon: 'percent' },
       { to: '/admin/abonnements', label: 'Abonnements', icon: 'badge' },
       { to: '/admin/versements', label: 'Versements', icon: 'arrow' },
