@@ -34,6 +34,13 @@ class AdminProductImageSerializer(serializers.ModelSerializer):
 
 
 class AdminProductSerializer(serializers.ModelSerializer):
+    categories_detail = serializers.SerializerMethodField()
+    created_by_email = serializers.SerializerMethodField()
+    owner_type = serializers.SerializerMethodField()
+    can_delete = serializers.SerializerMethodField()
+    total_stock = serializers.SerializerMethodField()
+    in_stock = serializers.SerializerMethodField()
+
     variants = AdminProductVariantSerializer(many=True, required=False)
     images = AdminProductImageSerializer(many=True, read_only=True)
     category_ids = serializers.PrimaryKeyRelatedField(
@@ -44,6 +51,12 @@ class AdminProductSerializer(serializers.ModelSerializer):
         queryset=Occasion.objects.all(), source="occasions",
         write_only=True, many=True, required=False,
     )
+
+    def get_categories_detail(self, obj):
+        return [
+            {"id": cat.id, "name": cat.name, "slug": getattr(cat, "slug", "")}
+            for cat in obj.categories.all()
+        ]
 
     class Meta:
         model = Product
@@ -56,7 +69,8 @@ class AdminProductSerializer(serializers.ModelSerializer):
             "moderation_status", "rejection_reason",
             "category_ids", "occasion_ids", "variants", "images",
             "created_at", "updated_at",
-        )
+        "created_by_email", "owner_type", "can_delete", "total_stock", "in_stock",
+            "categories_detail")
         read_only_fields = ("id", "slug", "created_at", "updated_at")
 
     def create(self, validated_data):
@@ -86,3 +100,27 @@ class AdminProductSerializer(serializers.ModelSerializer):
             for v in variants:
                 ProductVariant.objects.create(product=instance, **v)
         return instance
+    def get_created_by_email(self, obj):
+        if obj.created_by_id and obj.created_by:
+            return obj.created_by.email
+        return None
+
+    def get_owner_type(self, obj):
+        return "vendor" if obj.seller_id is not None else "platform"
+
+    def get_can_delete(self, obj):
+        request = self.context.get("request")
+        if not request or not request.user.is_authenticated:
+            return False
+        if obj.seller_id is not None:
+            return False
+        if obj.created_by_id is None:
+            return True
+        return obj.created_by_id == request.user.id
+
+    def get_total_stock(self, obj):
+        return sum(v.stock for v in obj.variants.all() if v.is_active)
+
+    def get_in_stock(self, obj):
+        return any(v.stock > 0 and v.is_active for v in obj.variants.all())
+

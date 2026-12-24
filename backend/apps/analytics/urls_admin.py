@@ -5,6 +5,7 @@ from .views_admin import (
     FinanceExpenseListCreateView,
     FinanceExpenseDetailView,
     FinanceSettingsView,
+    AdminTopProductsView,
 )
 
 urlpatterns = [
@@ -13,4 +14,5 @@ urlpatterns = [
     path("expenses/", FinanceExpenseListCreateView.as_view(), name="finance_expenses"),
     path("expenses/<int:pk>/", FinanceExpenseDetailView.as_view(), name="finance_expense_detail"),
     path("settings/", FinanceSettingsView.as_view(), name="finance_settings"),
+    path("top-products/", AdminTopProductsView.as_view(), name="admin_top_products"),
 ]

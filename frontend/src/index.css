@@ -8,12 +8,12 @@
   --muted: #6b6b6b;
   --paper: #ffffff;
   --surface: #ffffff;
-  --surface-alt: #fafafa;
+  --surface-alt: #fafafa48;
   --paper-warm: #f8f8f8;
   --line: #e5e5e5;
   --line-dark: #d0d0d0;
-  --accent: #c9a961;
-  --accent-dark: #9a7b36;
+  --accent: red;
+  --accent-dark: blue;
   --accent-light: #f0e2ba;
   --accent-soft: #f5ebd4;
   --accent-ink: #0a0a0a;
@@ -81,6 +81,17 @@
 .btn-gold { background: var(--accent); color: #0a0a0a; border-color: var(--accent); }
 .btn-gold:hover { background: var(--accent-dark); border-color: var(--accent-dark); color: #ffffff; }
 .btn-sm { min-height: 40px; padding: 0 18px; font-size: 10px; }
+
+.btn-blue {
+  background: #2563eb;
+  color: #ffffff;
+  border-color: #2563eb;
+}
+.btn-blue:hover {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #ffffff;
+}
 
 .text-link {
   display: inline-flex; align-items: center; gap: 8px;

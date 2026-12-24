@@ -10,6 +10,8 @@ from .views_admin import (
     AdminSellerDetailView,
     AdminSellerSuspendView,
     AdminSellerReactivateView,
+    AdminSellerStatsView,
+    AdminSellerReviewsView,
 )
 
 urlpatterns = [
@@ -25,6 +27,8 @@ urlpatterns = [
 
     # Sellers
     path("list/", AdminSellerListView.as_view(), name="admin-sellers-list"),
+    path("stats/", AdminSellerStatsView.as_view(), name="seller-stats"),
+    path("list/<int:pk>/reviews/", AdminSellerReviewsView.as_view(), name="seller-reviews"),
     path("list/<int:pk>/", AdminSellerDetailView.as_view(), name="admin-seller-detail"),
     path("list/<int:pk>/suspend/", AdminSellerSuspendView.as_view(), name="admin-seller-suspend"),
     path("list/<int:pk>/reactivate/", AdminSellerReactivateView.as_view(), name="admin-seller-reactivate"),

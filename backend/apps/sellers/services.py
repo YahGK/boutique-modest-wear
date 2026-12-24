@@ -106,16 +106,33 @@ def approve_application(application: SellerApplication, by_user):
 
 @transaction.atomic
 def reject_application(application: SellerApplication, by_user, reason: str):
-    """Refuse une candidature (motif obligatoire)."""
+    """Refuse une candidature (motif obligatoire) et notifie le candidat."""
     if not reason or not reason.strip():
         raise ValueError("Le motif de refus est obligatoire.")
+    reason_clean = reason.strip()
     application.status = SellerApplication.Status.REJECTED
-    application.rejection_reason = reason.strip()
+    application.rejection_reason = reason_clean
     application.reviewed_by = by_user
     application.reviewed_at = timezone.now()
     application.save(update_fields=[
         "status", "rejection_reason", "reviewed_by", "reviewed_at", "updated_at",
     ])
+
+    # Notifier l'utilisateur (si un compte existe avec cet email)
+    try:
+        user = application.applicant
+        if user is None:
+            user = User.objects.filter(email__iexact=application.email).first()
+        if user:
+            notify(
+                user, kind="seller_application",
+                title="Candidature vendeur refusee",
+                message=f"Motif : {reason_clean}",
+                link="/devenir-vendeur",
+            )
+    except Exception:
+        pass
+
     return application
 
 

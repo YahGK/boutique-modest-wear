@@ -28,12 +28,22 @@ class AdminSellerApplicationListView(APIView):
 
 
 class AdminSellerApplicationDetailView(APIView):
-    """GET /api/admin/seller-applications/<id>/."""
+    """GET/DELETE /api/admin/seller-applications/<id>/."""
     permission_classes = [IsManager]
 
     def get(self, request, pk):
         a = get_object_or_404(SellerApplication, pk=pk)
         return Response(SellerApplicationSerializer(a).data)
+
+    def delete(self, request, pk):
+        a = get_object_or_404(SellerApplication, pk=pk)
+        if a.status == SellerApplication.Status.APPROVED:
+            return Response(
+                {"detail": "Impossible de supprimer une candidature approuvee (vendeur existant)."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        a.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class AdminSellerApplicationApproveView(APIView):
@@ -153,3 +163,70 @@ class AdminSellerCreateDirectView(APIView):
             'user_id': user.id,
             'password_used': pwd if not request.data.get('password') else None,
         }, status=status.HTTP_201_CREATED)
+
+
+class AdminSellerStatsView(APIView):
+    """GET /api/admin/sellers/stats/ - stats globales pour dashboard."""
+    permission_classes = [IsManager]
+
+    def get(self, request):
+        from apps.products.models import Product
+        from apps.reviews.models import Review
+        from django.db.models import Avg
+
+        total = SellerProfile.objects.count()
+        active = SellerProfile.objects.filter(status=SellerProfile.Status.ACTIVE).count()
+        suspended = SellerProfile.objects.filter(status=SellerProfile.Status.SUSPENDED).count()
+        pending = SellerApplication.objects.filter(status=SellerApplication.Status.PENDING).count()
+        products_published = Product.objects.filter(
+            is_active=True, moderation_status=Product.ModerationStatus.APPROVED
+        ).count()
+        avg_global = Review.objects.filter(is_approved=True).aggregate(avg=Avg("rating"))["avg"]
+
+        return Response({
+            "total": total,
+            "active": active,
+            "suspended": suspended,
+            "pending": pending,
+            "products_published": products_published,
+            "reviews_avg_global": round(float(avg_global), 2) if avg_global else None,
+        })
+
+
+class AdminSellerReviewsView(APIView):
+    """GET /api/admin/sellers/<id>/reviews/?rating=5&date_from=..."""
+    permission_classes = [IsManager]
+
+    def get(self, request, pk):
+        from apps.reviews.models import Review
+        from django.utils.dateparse import parse_date
+
+        qs = Review.objects.filter(
+            product__seller_id=pk, is_approved=True
+        ).select_related("user", "product").order_by("-created_at")
+
+        rating = request.query_params.get("rating")
+        if rating and rating.isdigit():
+            qs = qs.filter(rating=int(rating))
+
+        date_from = request.query_params.get("date_from")
+        if date_from:
+            d = parse_date(date_from)
+            if d:
+                qs = qs.filter(created_at__gte=d)
+
+        date_to = request.query_params.get("date_to")
+        if date_to:
+            d = parse_date(date_to)
+            if d:
+                qs = qs.filter(created_at__lte=d)
+
+        return Response([{
+            "id": r.id,
+            "rating": r.rating,
+            "comment": r.comment,
+            "user_email": r.user.email if r.user else None,
+            "product_name": r.product.name if r.product else None,
+            "product_id": r.product_id,
+            "created_at": r.created_at,
+        } for r in qs[:200]])

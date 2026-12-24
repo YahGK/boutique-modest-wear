@@ -64,6 +64,10 @@ class SellerApplication(models.Model):
 
     status = models.CharField(max_length=20, choices=Status.choices,
                               default=Status.PENDING, db_index=True)
+    terms_accepted = models.BooleanField(
+        default=True,
+        help_text="CGU acceptees avant l'envoi de la candidature (audit)",
+    )
     rejection_reason = models.TextField(blank=True)
     internal_note = models.TextField(blank=True, help_text="Note interne admin")
 

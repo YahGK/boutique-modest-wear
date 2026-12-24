@@ -1,3 +1,4 @@
+from django.db.models import Sum, Count
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
@@ -84,3 +85,68 @@ class FinanceSettingsView(APIView):
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(serializer.data)
+
+
+class AdminTopProductsView(APIView):
+    """
+    GET /api/admin/analytics/top-products/?period=30&limit=20
+    Classement des produits par ventes sur la periode.
+    Ne compte que les commandes payees (statut >= paiement_verifie).
+    """
+    permission_classes = [IsManager]
+
+    def get(self, request):
+        from datetime import timedelta
+        from django.utils import timezone
+        from apps.orders.models import Order, OrderItem
+
+        try:
+            period = int(request.query_params.get("period", 30))
+            limit = int(request.query_params.get("limit", 20))
+        except (ValueError, TypeError):
+            period, limit = 30, 20
+        period = max(0, min(period, 365))
+        limit = max(1, min(limit, 100))
+
+        paid_statuses = [
+            Order.Status.PAIEMENT_VERIFIE,
+            Order.Status.EN_PREPARATION,
+            Order.Status.EXPEDIEE,
+            Order.Status.LIVREE,
+        ]
+
+        qs = OrderItem.objects.filter(order__status__in=paid_statuses)
+        if period > 0:
+            cutoff = timezone.now() - timedelta(days=period)
+            qs = qs.filter(order__created_at__gte=cutoff)
+
+        rows = (
+            qs.values(
+                "product_id",
+                "product__name",
+                "product__slug",
+                "product__is_active",
+                "product__seller__commercial_name",
+            )
+            .annotate(
+                quantity_sold=Sum("quantity"),
+                revenue=Sum("line_total"),
+                orders_count=Count("order_id", distinct=True),
+            )
+            .order_by("-quantity_sold", "-revenue")[:limit]
+        )
+
+        results = []
+        for r in rows:
+            results.append({
+                "product_id": r["product_id"],
+                "name": r["product__name"],
+                "slug": r["product__slug"],
+                "seller_name": r["product__seller__commercial_name"] or "Plateforme",
+                "is_active": r["product__is_active"],
+                "quantity_sold": r["quantity_sold"] or 0,
+                "revenue": str(r["revenue"] or "0.00"),
+                "orders_count": r["orders_count"] or 0,
+            })
+
+        return Response({"period": period, "limit": limit, "results": results})

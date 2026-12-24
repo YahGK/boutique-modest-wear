@@ -41,7 +41,7 @@ export function Home() {
                 alt="Collection Maison Modest"
                 className="absolute inset-0 w-full h-full object-cover"
               />
-              <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-black/35" />
+              <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-black/35 " />
               <span className="absolute top-6 left-6 bg-accent text-ink px-3 py-2 text-[10px] font-bold tracking-[.16em] uppercase">
                 {hero?.index || 'Édition 2026'}
               </span>
@@ -144,7 +144,7 @@ export function Home() {
                 className="absolute inset-0 w-full h-full object-cover"
               />
             </div>
-            <div className="flex flex-col justify-center gap-4 p-[clamp(32px,5vw,64px)]">
+            <div className="flex flex-col justify-center gap-4  p-[clamp(32px,5vw,64px)] ">
               <div className="text-[10px] font-bold tracking-[.22em] uppercase text-accent-dark">— L'esprit de la maison</div>
               <h2 className="font-display font-normal text-[clamp(28px,3.5vw,44px)] leading-[1.05]">
                 Moins, mais mieux.<br />

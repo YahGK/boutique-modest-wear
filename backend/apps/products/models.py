@@ -124,6 +124,13 @@ class Product(models.Model):
         related_name="products",
         help_text="Vendeur propriétaire. null = produit plateforme.",
     )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name="products_created",
+        help_text="Admin createur (null = vendeur ou seed plateforme).",
+    )
 
     moderation_status = models.CharField(
         max_length=16,

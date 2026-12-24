@@ -30,6 +30,8 @@ class SellerStore(models.Model):
         "products.Category", blank=True, related_name="stores",
     )
     is_active = models.BooleanField(default=True)
+    suspension_reason = models.TextField(blank=True)
+    suspended_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

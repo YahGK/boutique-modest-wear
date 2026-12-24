@@ -1,10 +1,12 @@
-from rest_framework import serializers
+﻿from rest_framework import serializers
 
 from .models import SellerApplication
 
 
 class SellerApplicationPublicSerializer(serializers.ModelSerializer):
-    """Serializer public : reçoit une candidature sans authentification."""
+    """Serializer public : recoit une candidature sans authentification."""
+
+    terms_accepted = serializers.BooleanField(required=True)
 
     class Meta:
         model = SellerApplication
@@ -17,6 +19,7 @@ class SellerApplicationPublicSerializer(serializers.ModelSerializer):
             "address",
             "manager_name",
             "activity_description",
+            "terms_accepted",
         )
         extra_kwargs = {
             "email": {"required": True},
@@ -29,7 +32,13 @@ class SellerApplicationPublicSerializer(serializers.ModelSerializer):
             "manager_name": {"required": False},
         }
 
+    def validate_terms_accepted(self, value):
+        if not value:
+            raise serializers.ValidationError(
+                "Vous devez accepter les conditions generales avant d'envoyer."
+            )
+        return value
+
     def create(self, validated_data):
-        # Statut initial forcé
         validated_data["status"] = "pending"
         return super().create(validated_data)

@@ -1,266 +1,663 @@
-import { useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+﻿import { useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
+import { useQueryClient, useQuery } from '@tanstack/react-query'
 import api from '../../lib/api'
 import { AdminPageHeader } from '../../components/admin/AdminPageHeader'
 import { AdminModal } from '../../components/admin/AdminModal'
 import { AdminFormField, inputCls, textareaCls } from '../../components/admin/AdminFormField'
 import { useAdminList, unwrapList } from '../../hooks/useAdminList'
 
+// ─── Types ─────────────────────────────────────
 interface Store {
   id: number
   name: string
   slug: string
   description?: string
   seller_name?: string
-  seller?: { commercial_name?: string }
+  seller_email?: string
+  seller?: { commercial_name?: string; email?: string }
   is_active: boolean
+  suspension_reason?: string
+  suspended_at?: string | null
   products_count?: number
+  reviews_count?: number
+  reviews_avg?: number | null
   created_at?: string
 }
 
-interface StoreForm {
-  name: string
-  description: string
-  is_active: boolean
+interface Stats {
+  total: number
+  active: number
+  suspended: number
+  products_published: number
+  reviews_avg_global: number | null
 }
 
-const EMPTY_FORM: StoreForm = { name: '', description: '', is_active: true }
+interface ReviewItem {
+  id: number
+  rating: number
+  comment: string
+  user_email?: string | null
+  product_name?: string | null
+  product_id?: number | null
+  created_at: string
+}
 
+const TABS = [
+  { key: 'all', label: 'Toutes' },
+  { key: 'active', label: 'Actives' },
+  { key: 'suspended', label: 'Suspendues' },
+]
+
+function fmtDate(d?: string | null): string {
+  if (!d) return '-'
+  return new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })
+}
+
+function Stars({ value, size = 12 }: { value: number; size?: number }) {
+  const full = Math.floor(value)
+  const half = value - full >= 0.5
+  return (
+    <span className="inline-flex items-center gap-0.5 text-accent" style={{ fontSize: size }}>
+      {[0, 1, 2, 3, 4].map(i => {
+        if (i < full) return <span key={i}>★</span>
+        if (i === full && half) return <span key={i}>⯨</span>
+        return <span key={i} className="text-line-dark">★</span>
+      })}
+    </span>
+  )
+}
+
+function StatCard({
+  label, value, icon, tone,
+}: {
+  label: string
+  value: string | number
+  icon: string
+  tone: 'ink' | 'green' | 'red' | 'blue' | 'accent'
+}) {
+  const toneCls = {
+    ink: 'bg-ink/5 border-line text-ink',
+    green: 'bg-green-50 border-green-200 text-green-800',
+    red: 'bg-red-50 border-red-200 text-red-800',
+    blue: 'bg-blue-50 border-blue-200 text-blue-800',
+    accent: 'bg-accent-soft border-accent-light text-accent-dark',
+  }[tone]
+
+  return (
+    <div className={`border p-3 ${toneCls}`}>
+      <div className="flex items-center gap-1.5 text-[9px] font-bold tracking-[.16em] uppercase opacity-80 mb-1.5">
+        <span>{icon}</span>
+        <span className="truncate">{label}</span>
+      </div>
+      <div className="text-[20px] font-bold leading-none">{value}</div>
+    </div>
+  )
+}
+
+// ─── Main ──────────────────────────────────────
 export function AdminStores() {
   const qc = useQueryClient()
-  const [showForm, setShowForm] = useState(false)
-  const [editing, setEditing] = useState<Store | null>(null)
-  const [form, setForm] = useState<StoreForm>(EMPTY_FORM)
-  const [saving, setSaving] = useState(false)
-  const [formError, setFormError] = useState<string | null>(null)
+  const [tab, setTab] = useState('all')
+  const [search, setSearch] = useState('')
+  const [showFilters, setShowFilters] = useState(false)
+  const [minProducts, setMinProducts] = useState('')
+  const [minReviews, setMinReviews] = useState('')
+  const [minAvg, setMinAvg] = useState('')
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
+
+  const [suspendTarget, setSuspendTarget] = useState<Store | null>(null)
+  const [suspendReason, setSuspendReason] = useState('')
+  const [viewTarget, setViewTarget] = useState<Store | null>(null)
+  const [reviewsTarget, setReviewsTarget] = useState<Store | null>(null)
+  const [reviewsRatingFilter, setReviewsRatingFilter] = useState<string>('')
+  const [working, setWorking] = useState<number | null>(null)
 
   const { data, isLoading, isError, error } = useAdminList<Store>('/admin/stores/')
   const stores = unwrapList<Store>(data)
   const refresh = () => qc.invalidateQueries({ queryKey: ['admin-list'] })
 
-  const openEdit = (s: Store) => {
-    setEditing(s)
-    setForm({
-      name: s.name,
-      description: s.description || '',
-      is_active: s.is_active,
+  const { data: stats } = useQuery<Stats>({
+    queryKey: ['admin-store-stats'],
+    queryFn: async () => {
+      const { data } = await api.get('/admin/stores/stats/')
+      return data
+    },
+  })
+
+  const { data: reviewsData, isLoading: reviewsLoading } = useQuery<ReviewItem[]>({
+    queryKey: ['admin-store-reviews', reviewsTarget?.id, reviewsRatingFilter],
+    queryFn: async () => {
+      const params: any = {}
+      if (reviewsRatingFilter) params.rating = reviewsRatingFilter
+      const { data } = await api.get(`/admin/stores/${reviewsTarget!.id}/reviews/`, { params })
+      return data
+    },
+    enabled: !!reviewsTarget,
+  })
+  const reviews: ReviewItem[] = reviewsData || []
+
+  const filtered = useMemo(() => {
+    let list = stores
+
+    if (tab === 'active') list = list.filter(s => s.is_active)
+    else if (tab === 'suspended') list = list.filter(s => !s.is_active)
+
+    if (search.trim()) {
+      const q = search.toLowerCase()
+      list = list.filter(s =>
+        s.name.toLowerCase().includes(q) ||
+        (s.slug || '').toLowerCase().includes(q) ||
+        (s.seller_name || '').toLowerCase().includes(q) ||
+        (s.seller?.commercial_name || '').toLowerCase().includes(q) ||
+        (s.seller_email || '').toLowerCase().includes(q) ||
+        String(s.id) === q
+      )
+    }
+
+    if (minProducts && !isNaN(parseInt(minProducts))) {
+      const min = parseInt(minProducts)
+      list = list.filter(s => (s.products_count || 0) >= min)
+    }
+    if (minReviews && !isNaN(parseInt(minReviews))) {
+      const min = parseInt(minReviews)
+      list = list.filter(s => (s.reviews_count || 0) >= min)
+    }
+    if (minAvg && !isNaN(parseFloat(minAvg))) {
+      const min = parseFloat(minAvg)
+      list = list.filter(s => (s.reviews_avg || 0) >= min)
+    }
+    if (dateFrom) {
+      const d = new Date(dateFrom); d.setHours(0, 0, 0, 0)
+      list = list.filter(s => s.created_at && new Date(s.created_at) >= d)
+    }
+    if (dateTo) {
+      const d = new Date(dateTo); d.setHours(23, 59, 59, 999)
+      list = list.filter(s => s.created_at && new Date(s.created_at) <= d)
+    }
+
+    return list
+  }, [stores, tab, search, minProducts, minReviews, minAvg, dateFrom, dateTo])
+
+  const counts = useMemo(() => {
+    const map = { all: stores.length, active: 0, suspended: 0 }
+    stores.forEach(s => {
+      if (s.is_active) map.active += 1
+      else map.suspended += 1
     })
-    setFormError(null)
-    setShowForm(true)
+    return map
+  }, [stores])
+
+  const filtersActive = !!(search || minProducts || minReviews || minAvg || dateFrom || dateTo)
+
+  const resetFilters = () => {
+    setSearch(''); setMinProducts(''); setMinReviews('')
+    setMinAvg(''); setDateFrom(''); setDateTo('')
   }
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!editing) return
-    setFormError(null)
-    setSaving(true)
+  const doSuspend = async () => {
+    if (!suspendTarget || suspendReason.trim().length < 5) return
+    setWorking(suspendTarget.id)
     try {
-      await api.patch(`/admin/stores/${editing.id}/`, form)
-      setShowForm(false)
-      setEditing(null)
-      setForm(EMPTY_FORM)
+      await api.post(`/admin/stores/${suspendTarget.id}/suspend/`, {
+        reason: suspendReason.trim(),
+      })
+      setSuspendTarget(null)
+      setSuspendReason('')
       refresh()
+      qc.invalidateQueries({ queryKey: ['admin-store-stats'] })
     } catch (e: any) {
-      const d = e?.response?.data
-      let msg = 'Erreur'
-      if (typeof d === 'string') msg = d
-      else if (d?.detail) msg = d.detail
-      else if (d && typeof d === 'object') {
-        msg = Object.entries(d).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`).join(' • ')
-      }
-      setFormError(msg)
+      alert(e?.response?.data?.detail || 'Erreur lors de la suspension')
     } finally {
-      setSaving(false)
+      setWorking(null)
     }
   }
 
-  const toggle = async (s: Store) => {
+  const doReactivate = async (s: Store) => {
+    if (!confirm(`Reactiver « ${s.name} » ?`)) return
+    setWorking(s.id)
     try {
-      await api.post(`/admin/stores/${s.id}/toggle-active/`)
+      await api.post(`/admin/stores/${s.id}/reactivate/`)
       refresh()
+      qc.invalidateQueries({ queryKey: ['admin-store-stats'] })
     } catch (e: any) {
       alert(e?.response?.data?.detail || 'Erreur')
-    }
-  }
-
-  const remove = async (s: Store) => {
-    if (!confirm(`Supprimer définitivement « ${s.name} » ?\n\nSi la suppression échoue, la boutique sera désactivée à la place.`)) return
-    try {
-      await api.delete(`/admin/stores/${s.id}/`)
-      refresh()
-    } catch (e: any) {
-      const status = e?.response?.status
-      if (status === 405 || status === 400) {
-        // Fallback : soft delete
-        if (confirm('La suppression définitive n\'est pas autorisée.\nDésactiver la boutique à la place ?')) {
-          try {
-            await api.patch(`/admin/stores/${s.id}/`, { is_active: false })
-            refresh()
-          } catch (e2: any) {
-            alert(e2?.response?.data?.detail || 'Erreur')
-          }
-        }
-      } else {
-        alert(e?.response?.data?.detail || 'Impossible de supprimer cette boutique')
-      }
+    } finally {
+      setWorking(null)
     }
   }
 
   if (isError) {
     return (
       <div className="border border-red-300 bg-red-50 text-red-700 p-4 text-[12px]">
-        Erreur API : {(error as any)?.response?.status} — {(error as any)?.response?.data?.detail || 'Endpoint introuvable'}
+        Erreur API : {(error as any)?.response?.status} - {(error as any)?.response?.data?.detail || 'Endpoint introuvable'}
       </div>
     )
   }
 
   return (
     <div>
-      <AdminPageHeader kicker="Marketplace" title="Boutiques" subtitle="Toutes les boutiques vendeurs de la plateforme" />
+      <AdminPageHeader
+        kicker="Boutiques"
+        title="Boutiques vendeurs"
+        subtitle="Gerez les boutiques, leur reputation et leur visibilite"
+      />
+
+      {stats && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6">
+          <StatCard label="Total" value={stats.total} icon="🏪" tone="ink" />
+          <StatCard label="Actives" value={stats.active} icon="✓" tone="green" />
+          <StatCard label="Suspendues" value={stats.suspended} icon="⊘" tone="red" />
+          <StatCard label="Produits publies" value={stats.products_published} icon="📦" tone="blue" />
+          <StatCard
+            label="Note globale"
+            value={stats.reviews_avg_global !== null ? `${stats.reviews_avg_global.toFixed(1)}/5` : '—'}
+            icon="★"
+            tone="accent"
+          />
+        </div>
+      )}
+
+      {/* Tabs */}
+      <div className="flex flex-wrap border-b border-line mb-4">
+        {TABS.map(t => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => setTab(t.key)}
+            className={`px-4 py-2.5 text-[11px] font-bold uppercase tracking-[.14em] transition-colors border-b-2 -mb-[1px] ${
+              tab === t.key ? 'border-accent text-ink' : 'border-transparent text-muted hover:text-ink'
+            }`}
+          >
+            {t.label}
+            {(counts as any)[t.key] > 0 && (
+              <span className={`ml-1.5 text-[10px] ${tab === t.key ? 'text-accent-dark' : 'text-muted'}`}>
+                {(counts as any)[t.key]}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {/* Search + filtres */}
+      <div className="mb-4 flex flex-wrap gap-2 items-center">
+        <div className="relative flex-1 min-w-[240px] max-w-[420px]">
+          <svg className="absolute left-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <circle cx="11" cy="11" r="7" />
+            <path d="M21 21l-4.35-4.35" />
+          </svg>
+          <input
+            type="search"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            placeholder="Nom, slug, vendeur, ID..."
+            className={inputCls + ' pl-9'}
+          />
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowFilters(v => !v)}
+          className={`btn btn-sm ${showFilters ? 'btn-gold' : 'btn-outline'}`}
+        >
+          Filtres
+        </button>
+        {filtersActive && (
+          <button type="button" onClick={resetFilters} className="btn btn-outline btn-sm">
+            Reinitialiser
+          </button>
+        )}
+      </div>
+
+      {showFilters && (
+        <div className="mb-4 border border-line bg-surface p-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            <div>
+              <label className="block text-[10px] font-bold tracking-[.18em] uppercase text-muted mb-1.5">Produits min</label>
+              <input type="number" min="0" value={minProducts} onChange={e => setMinProducts(e.target.value)} placeholder="0" className={inputCls} />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold tracking-[.18em] uppercase text-muted mb-1.5">Avis min</label>
+              <input type="number" min="0" value={minReviews} onChange={e => setMinReviews(e.target.value)} placeholder="0" className={inputCls} />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold tracking-[.18em] uppercase text-muted mb-1.5">Note min /5</label>
+              <input type="number" min="0" max="5" step="0.1" value={minAvg} onChange={e => setMinAvg(e.target.value)} placeholder="4.0" className={inputCls} />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold tracking-[.18em] uppercase text-muted mb-1.5">Cree depuis</label>
+              <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} className={inputCls} />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold tracking-[.18em] uppercase text-muted mb-1.5">Cree jusqu'au</label>
+              <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} className={inputCls} />
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="mb-3 text-[12px] text-muted">
+        <strong className="text-ink">{filtered.length}</strong> boutique{filtered.length !== 1 ? 's' : ''}
+      </div>
 
       {isLoading ? (
-        <div className="py-10 text-muted">Chargement…</div>
-      ) : stores.length === 0 ? (
-        <div className="store-empty"><h2>Aucune boutique</h2><p>Les boutiques apparaissent quand un vendeur active la sienne.</p></div>
+        <div className="py-10 text-muted">Chargement...</div>
+      ) : filtered.length === 0 ? (
+        <div className="store-empty">
+          <h2>Aucune boutique</h2>
+          <p>{filtersActive ? 'Essayez de reinitialiser les filtres.' : 'Aucune boutique enregistree.'}</p>
+        </div>
       ) : (
-        <div className="border border-line overflow-x-auto">
+        <div className="border border-line overflow-x-auto bg-surface">
           <table className="w-full text-[12px]">
             <thead className="bg-surface-alt border-b border-line">
               <tr>
-                <th className="text-left p-3 font-bold">Nom</th>
-                <th className="text-left p-3 font-bold">Slug</th>
+                <th className="text-left p-3 font-bold">Boutique</th>
                 <th className="text-left p-3 font-bold">Vendeur</th>
-                <th className="text-left p-3 font-bold">Produits</th>
+                <th className="text-right p-3 font-bold">Produits</th>
+                <th className="text-left p-3 font-bold">Note & Avis</th>
                 <th className="text-left p-3 font-bold">Statut</th>
                 <th className="text-right p-3 font-bold">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {stores.map((s) => (
-                <tr key={s.id} className="border-b border-line hover:bg-surface-alt transition-colors">
-                  <td className="p-3 font-medium">
-                    <div>{s.name}</div>
-                    {s.description && (
-                      <div className="text-[10px] text-muted mt-0.5 truncate max-w-[260px]">{s.description}</div>
-                    )}
-                  </td>
-                  <td className="p-3 font-mono text-[11px] text-muted">{s.slug}</td>
-                  <td className="p-3 text-muted">{s.seller?.commercial_name || s.seller_name || '—'}</td>
-                  <td className="p-3">{s.products_count ?? '—'}</td>
-                  <td className="p-3">
-                    <button
-                      onClick={() => toggle(s)}
-                      className={`inline-block px-2 py-1 text-[10px] font-bold uppercase transition-colors ${
-                        s.is_active
-                          ? 'bg-accent-soft text-accent-dark hover:bg-accent hover:text-paper'
-                          : 'bg-red-100 text-red-700 hover:bg-red-200'
-                      }`}
-                      title="Cliquer pour basculer"
-                    >
-                      {s.is_active ? 'Active' : 'Désactivée'}
-                    </button>
-                  </td>
-                  <td className="p-3 text-right space-x-1">
-                    <Link
-                      to={`/boutiques/${s.slug}`}
-                      target="_blank"
-                      className="btn-icon"
-                      title="Voir la boutique"
-                    >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                        <circle cx="12" cy="12" r="3" />
-                      </svg>
-                    </Link>
-                    <button
-                      onClick={() => openEdit(s)}
-                      className="btn-icon"
-                      title="Modifier"
-                    >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                      </svg>
-                    </button>
-                    <button
-                      onClick={() => remove(s)}
-                      className="btn-icon btn-icon-danger"
-                      title="Supprimer"
-                    >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                        <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-                      </svg>
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {filtered.map(s => {
+                const isWorking = working === s.id
+                const sellerName = s.seller_name || s.seller?.commercial_name || ''
+                return (
+                  <tr key={s.id} className="border-b border-line hover:bg-surface-alt/60 transition-colors">
+                    <td className="p-3">
+                      <button
+                        type="button"
+                        onClick={() => setViewTarget(s)}
+                        className="flex items-center gap-3 text-left hover:text-accent-dark transition-colors"
+                      >
+                        <div className="w-10 h-10 bg-forest text-ivory grid place-items-center font-display text-[18px] font-medium shrink-0">
+                          {s.name.charAt(0).toUpperCase()}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-display text-[16px] font-medium truncate">{s.name}</div>
+                          <div className="text-[10px] text-muted">/{s.slug}</div>
+                        </div>
+                      </button>
+                    </td>
+                    <td className="p-3">
+                      <div className="text-muted">{sellerName || '-'}</div>
+                      <div className="text-[10px] text-muted">{s.seller_email || s.seller?.email || '-'}</div>
+                    </td>
+                    <td className="p-3 text-right">
+                      {sellerName ? (
+                        <Link
+                          to={`/admin/products?seller=${encodeURIComponent(sellerName)}`}
+                          className="font-bold text-ink hover:text-accent-dark transition-colors underline decoration-dotted underline-offset-2"
+                          title="Voir les produits"
+                        >
+                          {s.products_count ?? 0}
+                        </Link>
+                      ) : (
+                        <span className="font-bold text-ink">{s.products_count ?? 0}</span>
+                      )}
+                    </td>
+                    <td className="p-3">
+                      {s.reviews_avg !== null && s.reviews_avg !== undefined ? (
+                        <button
+                          type="button"
+                          onClick={() => { setReviewsTarget(s); setReviewsRatingFilter('') }}
+                          className="flex items-center gap-1.5 hover:text-accent-dark transition-colors"
+                        >
+                          <Stars value={s.reviews_avg} size={13} />
+                          <span className="font-bold text-ink">{s.reviews_avg.toFixed(1)}</span>
+                          <span className="text-[10px] text-muted">({s.reviews_count || 0})</span>
+                        </button>
+                      ) : (
+                        <span className="text-[11px] text-muted italic">Aucun avis</span>
+                      )}
+                    </td>
+                    <td className="p-3">
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-[10px] font-semibold whitespace-nowrap ${
+                          s.is_active ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
+                        }`}
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                        {s.is_active ? 'Active' : 'Suspendue'}
+                      </span>
+                      {!s.is_active && s.suspension_reason && (
+                        <div className="text-[10px] text-red-700 mt-1 truncate max-w-[200px]" title={s.suspension_reason}>
+                          {s.suspension_reason}
+                        </div>
+                      )}
+                    </td>
+                    <td className="p-3">
+                      <div className="flex justify-end gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setViewTarget(s)}
+                          className="inline-flex items-center justify-center w-8 h-8 border border-line text-muted hover:border-ink hover:text-ink hover:bg-surface-alt transition-colors"
+                          title="Voir"
+                        >
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+                            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+                            <circle cx="12" cy="12" r="3" />
+                          </svg>
+                        </button>
+                        {s.is_active && (
+                          <button
+                            type="button"
+                            onClick={() => { setSuspendTarget(s); setSuspendReason('') }}
+                            disabled={isWorking}
+                            className="inline-flex items-center justify-center w-8 h-8 border border-red-200 text-red-600 hover:border-red-600 hover:bg-red-50 transition-colors disabled:opacity-40"
+                            title="Suspendre"
+                          >
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+                              <circle cx="12" cy="12" r="10" />
+                              <path d="M4.93 4.93l14.14 14.14" />
+                            </svg>
+                          </button>
+                        )}
+                        {!s.is_active && (
+                          <button
+                            type="button"
+                            onClick={() => doReactivate(s)}
+                            disabled={isWorking}
+                            className="inline-flex items-center justify-center w-8 h-8 border border-line text-green-600 hover:border-green-600 hover:bg-green-50 transition-colors disabled:opacity-40"
+                            title="Reactiver"
+                          >
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+                              <path d="M20 6L9 17l-5-5" />
+                            </svg>
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
       )}
 
+      {/* SUSPEND MODAL */}
       <AdminModal
-        open={showForm}
-        onClose={() => { setShowForm(false); setEditing(null) }}
-        title={editing ? `Modifier « ${editing.name} »` : 'Modifier'}
+        open={!!suspendTarget}
+        onClose={() => { setSuspendTarget(null); setSuspendReason('') }}
+        title="Suspendre la boutique"
         kicker="Boutique"
+        maxWidth="max-w-lg"
         footer={
           <>
-            <button
-              type="button"
-              onClick={() => { setShowForm(false); setEditing(null) }}
-              className="btn btn-outline btn-sm"
-              disabled={saving}
-            >
-              Annuler
-            </button>
-            <button
-              type="submit"
-              form="store-form"
-              className="btn btn-gold btn-sm"
-              disabled={saving}
-            >
-              {saving ? 'Enregistrement…' : 'Enregistrer'}
-            </button>
+            <button type="button" onClick={() => { setSuspendTarget(null); setSuspendReason('') }} className="btn btn-outline btn-sm" disabled={working === suspendTarget?.id}>Annuler</button>
+            <button type="button" onClick={doSuspend} disabled={working === suspendTarget?.id || suspendReason.trim().length < 5} className="btn btn-gold btn-sm">{working === suspendTarget?.id ? '...' : 'Suspendre'}</button>
           </>
         }
       >
-        <form id="store-form" onSubmit={submit} className="space-y-5">
-          {formError && (
-            <div className="border border-red-300 bg-red-50 text-red-700 px-4 py-3 text-[12px]">
-              {formError}
+        <div className="space-y-4">
+          <p className="text-[13px] text-muted leading-relaxed">
+            La boutique <strong className="text-ink">{suspendTarget?.name}</strong> sera suspendue.
+            Ses produits restent en base mais la boutique n'est plus accessible. Le vendeur sera notifie.
+          </p>
+          <AdminFormField label="Motif de suspension" required hint="Minimum 5 caracteres - visible par le vendeur">
+            <textarea value={suspendReason} onChange={e => setSuspendReason(e.target.value)} rows={4} placeholder="Ex. Non-conformite, litige client, activite suspecte..." className={textareaCls} />
+          </AdminFormField>
+        </div>
+      </AdminModal>
+
+      {/* VIEW MODAL */}
+      <AdminModal
+        open={!!viewTarget}
+        onClose={() => setViewTarget(null)}
+        title={viewTarget?.name || ''}
+        kicker="Detail boutique"
+        maxWidth="max-w-2xl"
+        footer={
+          <button type="button" onClick={() => setViewTarget(null)} className="btn btn-outline btn-sm">Fermer</button>
+        }
+      >
+        {viewTarget && (
+          <div className="space-y-5">
+            <div className="flex gap-4">
+              <div className="w-20 h-20 border border-line bg-forest text-ivory grid place-items-center font-display text-[28px] font-medium shrink-0">
+                {viewTarget.name.charAt(0).toUpperCase()}
+              </div>
+              <div className="flex-1 min-w-0 space-y-2">
+                <div>
+                  <span className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-[10px] font-semibold ${
+                    viewTarget.is_active ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
+                  }`}>
+                    <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                    {viewTarget.is_active ? 'Active' : 'Suspendue'}
+                  </span>
+                </div>
+                <div className="text-[13px] text-muted"><span className="font-medium text-ink">Slug :</span> /{viewTarget.slug}</div>
+                <div className="text-[13px] text-muted"><span className="font-medium text-ink">Vendeur :</span> {viewTarget.seller_name || viewTarget.seller?.commercial_name || '-'}</div>
+                <div className="text-[13px] text-muted"><span className="font-medium text-ink">Email :</span> {viewTarget.seller_email || viewTarget.seller?.email || '-'}</div>
+              </div>
             </div>
-          )}
 
-          <AdminFormField label="Nom de la boutique" required>
-            <input
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              required
-              className={inputCls}
-            />
-          </AdminFormField>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="border border-line p-3">
+                <div className="text-[10px] font-bold tracking-[.18em] uppercase text-muted mb-1">Produits</div>
+                <div className="font-bold text-ink">{viewTarget.products_count ?? 0}</div>
+              </div>
+              <div className="border border-line p-3">
+                <div className="text-[10px] font-bold tracking-[.18em] uppercase text-muted mb-1">Avis</div>
+                <div className="font-bold text-ink">{viewTarget.reviews_count ?? 0}</div>
+              </div>
+              <div className="border border-line p-3">
+                <div className="text-[10px] font-bold tracking-[.18em] uppercase text-muted mb-1">Note</div>
+                <div className="font-bold text-ink">{viewTarget.reviews_avg ? `${viewTarget.reviews_avg.toFixed(1)}/5` : '—'}</div>
+              </div>
+              <div className="border border-line p-3">
+                <div className="text-[10px] font-bold tracking-[.18em] uppercase text-muted mb-1">Creee le</div>
+                <div className="font-bold text-ink">{fmtDate(viewTarget.created_at)}</div>
+              </div>
+            </div>
 
-          <AdminFormField label="Description" hint="Texte affiché sur la page publique de la boutique">
-            <textarea
-              value={form.description}
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
-              rows={4}
-              className={textareaCls}
-            />
-          </AdminFormField>
+            <div className="pt-3 border-t border-line">
+              <div className="text-[10px] font-bold tracking-[.18em] uppercase text-muted mb-1">Lien public</div>
+              <Link to={`/boutiques/${viewTarget.slug}`} target="_blank" className="text-accent-dark hover:underline text-[13px]">
+                /boutiques/{viewTarget.slug} ↗
+              </Link>
+            </div>
 
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={form.is_active}
-              onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
-              className="accent-accent w-4 h-4"
-            />
-            <span className="text-[12px] font-medium text-ink">Boutique active</span>
-          </label>
-        </form>
+            {viewTarget.description && (
+              <div className="pt-3 border-t border-line">
+                <div className="text-[10px] font-bold tracking-[.18em] uppercase text-muted mb-2">Description</div>
+                <p className="text-[13px] text-ink leading-relaxed whitespace-pre-wrap">{viewTarget.description}</p>
+              </div>
+            )}
+
+            {!viewTarget.is_active && viewTarget.suspension_reason && (
+              <div className="pt-3 border-t border-line">
+                <div className="text-[10px] font-bold tracking-[.18em] uppercase text-muted mb-2">Motif de suspension</div>
+                <div className="bg-red-50 border border-red-200 text-red-800 px-3 py-2 text-[13px]">{viewTarget.suspension_reason}</div>
+                {viewTarget.suspended_at && (
+                  <div className="text-[11px] text-muted mt-2">Suspendue le {fmtDate(viewTarget.suspended_at)}</div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </AdminModal>
+
+      {/* REVIEWS MODAL */}
+      <AdminModal
+        open={!!reviewsTarget}
+        onClose={() => { setReviewsTarget(null); setReviewsRatingFilter('') }}
+        title={reviewsTarget ? `Avis - ${reviewsTarget.name}` : ''}
+        kicker="Reputation"
+        maxWidth="max-w-2xl"
+        footer={
+          <button type="button" onClick={() => { setReviewsTarget(null); setReviewsRatingFilter('') }} className="btn btn-outline btn-sm">Fermer</button>
+        }
+      >
+        {reviewsTarget && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-3 pb-3 border-b border-line">
+              <div className="flex items-center gap-2">
+                <Stars value={reviewsTarget.reviews_avg || 0} size={18} />
+                <span className="text-[18px] font-bold text-ink">
+                  {reviewsTarget.reviews_avg ? reviewsTarget.reviews_avg.toFixed(1) : '—'}/5
+                </span>
+              </div>
+              <div className="text-[12px] text-muted">
+                {reviewsTarget.reviews_count || 0} avis
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setReviewsRatingFilter('')}
+                className={`px-3 py-1.5 text-[11px] font-bold uppercase tracking-[.14em] border transition-colors ${
+                  reviewsRatingFilter === '' ? 'bg-ink text-paper border-ink' : 'bg-surface text-ink border-line hover:border-accent'
+                }`}
+              >
+                Tous
+              </button>
+              {[5, 4, 3, 2, 1].map(r => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setReviewsRatingFilter(String(r))}
+                  className={`px-3 py-1.5 text-[11px] font-bold uppercase tracking-[.14em] border transition-colors ${
+                    reviewsRatingFilter === String(r) ? 'bg-ink text-paper border-ink' : 'bg-surface text-ink border-line hover:border-accent'
+                  }`}
+                >
+                  {r}★
+                </button>
+              ))}
+            </div>
+
+            {reviewsLoading ? (
+              <div className="py-6 text-muted text-center">Chargement...</div>
+            ) : reviews.length === 0 ? (
+              <div className="py-6 text-muted text-center text-[13px]">
+                {reviewsRatingFilter ? 'Aucun avis pour cette note.' : 'Aucun avis pour le moment.'}
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {reviews.map(r => (
+                  <div key={r.id} className="border border-line p-3 bg-surface">
+                    <div className="flex items-start justify-between gap-3 mb-1">
+                      <div className="min-w-0">
+                        <div className="text-[12px] font-medium text-ink truncate">{r.product_name || '-'}</div>
+                        <div className="text-[10px] text-muted">
+                          {r.user_email || 'Anonyme'} - {fmtDate(r.created_at)}
+                        </div>
+                      </div>
+                      <Stars value={r.rating} size={13} />
+                    </div>
+                    {r.comment && (
+                      <p className="text-[12px] text-ink leading-relaxed mt-1">{r.comment}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </AdminModal>
     </div>
   )

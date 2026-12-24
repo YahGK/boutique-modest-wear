@@ -134,6 +134,7 @@ REST_FRAMEWORK = {
         "password_reset_confirm": "5/min",
         "verify_email": "10/min",
         "contact": "5/min",
+        "bulk_delete": "3/min",
     },
 }
 
