@@ -1,11 +1,22 @@
-import { Link } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import type { Product, ThemeKey } from '../../lib/types'
 import { FALLBACK_IMAGE_BY_THEME } from '../../lib/themeData'
+import api from '../../lib/api'
+import { useAuthStore } from '../../stores/authStore'
+import { useCart } from '../../hooks/useCart'
 
 interface Props {
   product: Product
   theme: ThemeKey
   onAdd?: (product: Product) => void
+}
+
+interface Variant {
+  id: number
+  stock?: number
+  is_active?: boolean
 }
 
 export function ProductCard({ product }: Props) {
@@ -18,6 +29,102 @@ export function ProductCard({ product }: Props) {
     ? 'bg-[#b91c1c] text-white'
     : 'bg-ink text-paper'
 
+  const navigate = useNavigate()
+  const qc = useQueryClient()
+  const user = useAuthStore((s) => s.user)
+  const { data: cart } = useCart()
+
+  const [busy, setBusy] = useState(false)
+  const [toast, setToast] = useState<string | null>(null)
+
+  const cartItems = (cart?.items || []) as Array<{ id: number; product_slug: string; quantity: number }>
+  const inCartItem = cartItems.find((it) => it.product_slug === product.slug)
+  const inCart = !!inCartItem
+
+  const showToast = (msg: string) => {
+    setToast(msg)
+    window.setTimeout(() => setToast(null), 2500)
+  }
+
+  const invalidateCart = () => {
+    qc.invalidateQueries({
+      predicate: (query) =>
+        Array.isArray(query.queryKey) &&
+        typeof query.queryKey[0] === 'string' &&
+        query.queryKey[0].toLowerCase().startsWith('cart'),
+    })
+  }
+
+  const resolveFirstVariant = async (): Promise<{ slug: string; variantId: number } | null> => {
+    const { data } = await api.get(`/products/${product.slug}/`)
+    const detail = data as { slug: string; variants?: Variant[] }
+    const variants = (detail.variants || []).filter((v) => v.is_active !== false)
+    const available = variants.filter((v) => (v.stock ?? 0) > 0)
+    const usable = available.length > 0 ? available : variants
+    if (usable.length === 0) return null
+    return { slug: detail.slug || product.slug, variantId: usable[0].id }
+  }
+
+  const addOne = async () => {
+    const v = await resolveFirstVariant()
+    if (!v) throw new Error('Produit indisponible pour le moment.')
+    await api.post('/cart/items/', {
+      product_slug: v.slug,
+      variant_id: v.variantId,
+      quantity: 1,
+      measurements: { mode: 'standard' },
+    })
+    invalidateCart()
+  }
+
+  const toggleAdd = async () => {
+    if (!user) { navigate('/login'); return }
+    setBusy(true)
+    try {
+      if (inCart && inCartItem) {
+        await api.delete(`/cart/items/${inCartItem.id}/`)
+        invalidateCart()
+        showToast('Produit retiré du panier.')
+      } else {
+        await addOne()
+        showToast('Produit ajouté au panier.')
+      }
+    } catch (e: any) {
+      const d = e?.response?.data
+      let msg = 'Erreur.'
+      if (typeof d === 'string') msg = d
+      else if (d?.detail) msg = d.detail
+      else if (e?.message) msg = e.message
+      else if (d && typeof d === 'object') {
+        const first = Object.values(d)[0]
+        if (Array.isArray(first)) msg = String(first[0])
+      }
+      showToast(msg)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const buyNow = async () => {
+    if (!user) { navigate('/login'); return }
+    setBusy(true)
+    try {
+      if (!inCart) {
+        await addOne()
+      }
+      navigate('/checkout')
+    } catch (e: any) {
+      const d = e?.response?.data
+      let msg = 'Erreur.'
+      if (typeof d === 'string') msg = d
+      else if (d?.detail) msg = d.detail
+      else if (e?.message) msg = e.message
+      showToast(msg)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <article className="product-card group">
       <div className="product-media">
@@ -25,9 +132,7 @@ export function ProductCard({ product }: Props) {
           <img src={image} alt={product.name} loading="lazy" />
         </Link>
         {tag && (
-          <span
-            className={`absolute top-3 left-3 px-2.5 py-1 text-[9px] font-bold tracking-[.15em] uppercase ${tagClass}`}
-          >
+          <span className={`absolute top-3 left-3 px-2.5 py-1 text-[9px] font-bold tracking-[.15em] uppercase ${tagClass}`}>
             {tag}
           </span>
         )}
@@ -53,6 +158,30 @@ export function ProductCard({ product }: Props) {
             <span className="text-[12px] text-muted line-through">{product.base_price} €</span>
           )}
         </div>
+
+        <div className="flex gap-2 mt-3">
+          <button
+            type="button"
+            onClick={toggleAdd}
+            disabled={busy}
+            className={`flex-1 border text-[10px] font-bold tracking-[.14em] uppercase py-2.5 transition-colors disabled:opacity-40 ${
+              inCart
+                ? 'border-ink bg-ink text-paper hover:bg-red-600 hover:border-red-600'
+                : 'border-ink text-ink hover:bg-ink hover:text-paper'
+            }`}
+          >
+            {busy ? '...' : inCart ? 'Retirer' : 'Ajouter au panier'}
+          </button>
+          <button
+            type="button"
+            onClick={buyNow}
+            disabled={busy}
+            className="flex-1 bg-ink text-paper text-[10px] font-bold tracking-[.14em] uppercase py-2.5 hover:bg-accent hover:text-ink transition-colors disabled:opacity-40"
+          >
+            Acheter
+          </button>
+        </div>
+        {toast && <div className="mt-2 text-[11px] text-accent-dark">{toast}</div>}
       </div>
     </article>
   )
