@@ -58,6 +58,10 @@ class Order(models.Model):
     shipped_at = models.DateTimeField(null=True, blank=True)
     delivered_at = models.DateTimeField(null=True, blank=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)
+    archived_at = models.DateTimeField(null=True, blank=True, db_index=True,
+                                        help_text="Date d'archivage automatique (payee + livree)")
+    archive_expires_at = models.DateTimeField(null=True, blank=True, db_index=True,
+                                              help_text="Date d'expiration de conservation (6 mois)")
 
     class Meta:
         ordering = ["-created_at"]
@@ -81,6 +85,8 @@ class Order(models.Model):
         # Auto-move payout a la livraison (centralise ici, plus dans la vue admin)
         if new_status == self.Status.LIVREE and previous != self.Status.LIVREE:
             self._release_pending_to_available(by_user=by_user)
+            # Archive automatique (payee + livree)
+            self.try_archive()
 
     def _release_pending_to_available(self, *, by_user=None):
         """Deplace pending -> available pour les sous-commandes de cette commande."""
@@ -96,6 +102,23 @@ class Order(models.Model):
                 )
             except Exception:
                 logger.exception("Auto-move payout echoue pour SubOrder %s", sub.number)
+
+
+    def try_archive(self):
+        """Archive automatiquement la commande si payee + livree.
+        Idempotent. Retourne True si nouvellement archivee."""
+        if self.archived_at:
+            return False
+        if self.status != self.Status.LIVREE:
+            return False
+        if not self.paid_at:
+            return False
+        from datetime import timedelta
+        now = timezone.now()
+        self.archived_at = now
+        self.archive_expires_at = now + timedelta(days=180)
+        self.save(update_fields=["archived_at", "archive_expires_at", "updated_at"])
+        return True
 
 
 class SubOrder(models.Model):

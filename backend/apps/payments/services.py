@@ -77,6 +77,11 @@ def accept_payment_proof(proof, by_user=None, note=""):
         rate = _get_commission_rate(suborder.seller)
         _create_commission_for_suborder(suborder, rate, order, by_user)
 
+    try:
+        order.try_archive()
+    except Exception:
+        pass
+
     return proof
 
 
