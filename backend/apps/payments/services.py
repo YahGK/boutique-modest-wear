@@ -1,4 +1,4 @@
-﻿"""
+"""
 Services paiement — acceptation/refus de preuves.
 Commission par vendeur via apps.commissions.services.get_commission_rule.
 """
@@ -121,33 +121,132 @@ def _create_commission_for_suborder(suborder, rate, order, by_user):
 
 @transaction.atomic
 def refuse_payment_proof(proof, by_user=None, reason=""):
+    """
+    Refuse une preuve de paiement, annule la commande, restocke, et remet les
+    articles dans le panier du client. Retourne (proof, cart_summary).
+    """
     if not reason or not str(reason).strip():
         raise ValueError("Un motif de refus est obligatoire.")
+    if proof.status == PaymentProof.Status.REFUSE:
+        raise ValueError("Cette preuve a deja ete refusee.")
+    if proof.status == PaymentProof.Status.ACCEPTE:
+        raise ValueError("Impossible de refuser une preuve deja acceptee.")
 
+    reason_clean = str(reason).strip()
+    order = proof.payment.order
+    old_order_status = order.status
+    was_already_cancelled = old_order_status in (
+        Order.Status.ANNULEE, Order.Status.REMBOURSEE,
+    )
+
+    # 1. Marquer la preuve refusee
     proof.status = PaymentProof.Status.REFUSE
-    proof.rejection_reason = reason
+    proof.rejection_reason = reason_clean
     proof.verified_by = by_user
     proof.verified_at = timezone.now()
     proof.save()
 
-    order = proof.payment.order
-    old_status = order.status
-    new_status = _status(Order, "EN_ATTENTE_PAIEMENT")
-    preuve_envoyee = _status(Order, "PREUVE_ENVOYEE")
+    # 2. Annuler la commande (si pas deja annulee)
+    if not was_already_cancelled:
+        order.set_status(
+            Order.Status.ANNULEE,
+            by_user=by_user,
+            note=f"Preuve de paiement refusee : {reason_clean}",
+        )
+        if hasattr(order, "cancelled_at") and not order.cancelled_at:
+            order.cancelled_at = timezone.now()
+            order.save(update_fields=["cancelled_at"])
 
-    if old_status == preuve_envoyee:
-        order.status = new_status
-        order.save()
-        try:
-            from apps.orders.models import OrderStatusHistory
-            OrderStatusHistory.objects.create(
-                order=order,
-                from_status=old_status,
-                to_status=new_status,
-                changed_by=by_user,
-                note=f"Preuve refusee : {reason}",
+        # 3. Restock des variantes
+        _restock_order_items_for_refusal(order)
+
+    # 4. Retour au panier (idempotent)
+    cart_summary = _return_order_items_to_cart(order)
+
+    return proof, cart_summary
+
+
+def _restock_order_items_for_refusal(order):
+    """Remet les quantites en stock (miroir de _restock_order du panneau admin)."""
+    from apps.stock.models import StockMovement
+    for item in order.items.select_related("variant").all():
+        if item.variant_id and item.variant:
+            v = item.variant
+            v.stock += item.quantity
+            v.save(update_fields=["stock"])
+            StockMovement.objects.create(
+                variant=v, delta=item.quantity,
+                reason=StockMovement.Reason.CANCEL,
+                related_order=order,
+                note=f"Annulation (refus paiement) {order.number}",
             )
-        except Exception:
-            pass
 
-    return proof
+
+def _return_order_items_to_cart(order):
+    """
+    Copie les OrderItems dans le panier du client.
+    - Idempotent : fusionne les quantites si une ligne identique existe (meme
+      produit + variante + mesures).
+    - Skip les produits inactifs / non approuves / variantes inactives.
+    - Conserve les mesures personnalisees.
+    """
+    from apps.cart.models import Cart, CartItem
+    from apps.products.models import Product
+
+    user = order.user
+    if not user:
+        return {"returned": 0, "skipped": 0, "unavailable": []}
+
+    cart, _ = Cart.objects.get_or_create(user=user)
+    returned = 0
+    skipped = 0
+    unavailable = []
+
+    items = list(order.items.select_related(
+        "product", "variant", "variant__size", "variant__color",
+    ).all())
+
+    for item in items:
+        prod = item.product
+        if not prod or not prod.is_active or prod.moderation_status != Product.ModerationStatus.APPROVED:
+            unavailable.append({
+                "product_name": item.product_name,
+                "reason": "Produit indisponible ou archive",
+            })
+            skipped += 1
+            continue
+
+        variant = item.variant
+        if variant and not variant.is_active:
+            unavailable.append({
+                "product_name": item.product_name,
+                "variant": item.variant_label,
+                "reason": "Variante indisponible",
+            })
+            skipped += 1
+            continue
+
+        measurements = item.measurements_snapshot or {}
+
+        # Cherche une ligne panier identique (produit + variante + mesures)
+        existing = None
+        candidates = CartItem.objects.filter(cart=cart, product=prod, variant=variant)
+        for ci in candidates:
+            if (ci.measurements or {}) == (measurements or {}):
+                existing = ci
+                break
+
+        if existing:
+            existing.quantity += item.quantity
+            existing.save(update_fields=["quantity"])
+        else:
+            CartItem.objects.create(
+                cart=cart,
+                product=prod,
+                variant=variant,
+                quantity=item.quantity,
+                measurements=measurements,
+            )
+        returned += 1
+
+    return {"returned": returned, "skipped": skipped, "unavailable": unavailable}

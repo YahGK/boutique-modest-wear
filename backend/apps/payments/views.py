@@ -29,6 +29,18 @@ class PaymentProofUploadView(APIView):
             return Response({"detail": "Paiement introuvable pour cette commande."},
                             status=status.HTTP_400_BAD_REQUEST)
 
+        # Garde-fous : pas d'upload sur commande annulee/remboursee, ni sur paiement deja accepte
+        if order.status in (Order.Status.ANNULEE, Order.Status.REMBOURSEE):
+            return Response(
+                {"detail": "Cette commande est annulee ou remboursee. Impossible d'envoyer une preuve."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if payment.proofs.filter(status=PaymentProof.Status.ACCEPTE).exists():
+            return Response(
+                {"detail": "Le paiement de cette commande est deja accepte."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         serializer = PaymentProofUploadSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 

@@ -1,9 +1,12 @@
-﻿from datetime import datetime, time as dtime
+from collections import defaultdict
+from datetime import datetime, time as dtime
 
-from django.db.models import Q
+from django.db.models import Q, Prefetch, Sum
+from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from apps.orders.models import Order
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -11,7 +14,12 @@ from rest_framework.views import APIView
 from apps.accounts.permissions import IsManager
 from apps.notifications.utils import notify
 from .models import PaymentProof
-from .serializers_admin import AdminPaymentProofSerializer
+from .serializers_admin import (
+    AdminPaymentProofSerializer,
+    AdminPaymentOrderSummarySerializer,
+    AdminPaymentOrderDetailSerializer,
+    _client_full_name,
+)
 
 
 def _parse_bound(value, end=False):
@@ -147,7 +155,10 @@ class AdminPaymentProofAcceptView(APIView):
         notify(
             proof.payment.order.user, kind="payment_accepted",
             title="Paiement accepte",
-            message=f"Votre paiement pour la commande {proof.payment.order.number} a ete accepte.",
+            message=(
+                f"Votre paiement pour la commande {proof.payment.order.number} a ete "
+                f"verifie avec succes. Votre commande va maintenant etre preparee."
+            ),
             link=f"/account/orders/{proof.payment.order.number}",
         )
         return Response({"detail": "Preuve acceptee."})
@@ -167,14 +178,258 @@ class AdminPaymentProofRefuseView(APIView):
 
         from .services import refuse_payment_proof
         try:
-            refuse_payment_proof(proof, by_user=request.user, reason=reason)
+            proof, cart_summary = refuse_payment_proof(proof, by_user=request.user, reason=reason)
         except ValueError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
-        notify(
-            proof.payment.order.user, kind="payment_refused",
-            title="Paiement refuse",
-            message=f"Votre preuve de paiement a ete refusee : {reason}",
-            link=f"/account/orders/{proof.payment.order.number}",
+        order = proof.payment.order
+        # Message client (cf. cahier des charges ?8)
+        msg = (
+            f"Votre preuve de paiement pour la commande {order.number} a ete refusee. "
+            f"Motif : {reason}. "
         )
-        return Response({"detail": "Preuve refusee."})
+        if cart_summary.get("returned", 0) > 0:
+            msg += "Les articles concernes ont ete remis dans votre panier. "
+            if cart_summary.get("unavailable"):
+                msg += "Certains articles ne sont plus disponibles et n'ont pas ete remis. "
+            msg += "Vous pouvez verifier les informations et effectuer une nouvelle commande."
+        else:
+            msg += "Aucun article n'a pu etre remis dans votre panier (produits indisponibles)."
+
+        notify(
+            order.user, kind="payment_refused",
+            title="Paiement refuse",
+            message=msg,
+            link=f"/account/orders/{order.number}",
+        )
+
+        # Notification additionnelle : articles remis dans le panier
+        if cart_summary.get("returned", 0) > 0:
+            notify(
+                order.user, kind="payment",
+                title="Articles remis dans votre panier",
+                message=(
+                    f"Les articles de la commande {order.number} ont ete replaces dans votre panier. "
+                    f"Vous pouvez passer une nouvelle commande."
+                ),
+                link="/cart",
+            )
+
+        return Response({
+            "detail": "Preuve refusee. Commande annulee." + (
+                f" {cart_summary['returned']} article(s) remis dans le panier."
+                if cart_summary.get("returned", 0) > 0 else ""
+            ),
+            "order_status": order.status,
+            "cart_return": cart_summary,
+        })
+
+
+# ???????????????????????????????????????????????????????????????????????
+#  L4+ ? Nouveaux endpoints : stats, clients group?s, d?tail commande
+# ???????????????????????????????????????????????????????????????????????
+
+class AdminPaymentStatsView(APIView):
+    """GET /api/admin/payments/stats/ ? 6 KPI globaux."""
+    permission_classes = [IsManager]
+
+    def get(self, request):
+        from decimal import Decimal
+        qs = PaymentProof.objects.all()
+        pending = qs.filter(status=PaymentProof.Status.EN_ATTENTE).count()
+        accepted = qs.filter(status=PaymentProof.Status.ACCEPTE).count()
+        refused = qs.filter(status=PaymentProof.Status.REFUSE).count()
+        total = pending + accepted + refused
+
+        amt_verified = (
+            qs.filter(status=PaymentProof.Status.ACCEPTE)
+              .aggregate(s=Sum("payment__amount"))["s"] or Decimal("0.00")
+        )
+        amt_pending = (
+            qs.filter(status=PaymentProof.Status.EN_ATTENTE)
+              .aggregate(s=Sum("payment__amount"))["s"] or Decimal("0.00")
+        )
+        amt_refused = (
+            qs.filter(status=PaymentProof.Status.REFUSE)
+              .aggregate(s=Sum("payment__amount"))["s"] or Decimal("0.00")
+        )
+
+        return Response({
+            "total": total,
+            "pending": pending,
+            "accepted": accepted,
+            "refused": refused,
+            "amount_verified": str(amt_verified.quantize(Decimal("0.01"))),
+            "amount_pending": str(amt_pending.quantize(Decimal("0.01"))),
+            "amount_refused": str(amt_refused.quantize(Decimal("0.01"))),
+            "by_status": {"en_attente": pending, "accepte": accepted, "refuse": refused},
+        })
+
+
+class AdminPaymentClientsGroupedView(APIView):
+    """
+    GET /api/admin/payments/clients/
+    Regroupe les commandes par client. Chaque carte client contient toutes ses
+    commandes avec leurs preuves respectives.
+
+    Params :
+    - status: en_attente | accepte | refuse | all (default: all)
+    - search: client name, email, phone, order number
+    - date_from, date_to (YYYY-MM-DD) : filtre les commandes par date de creation
+    - page, page_size (max 50)
+    """
+    permission_classes = [IsManager]
+
+    def get(self, request):
+        from decimal import Decimal
+        status_filter = (request.query_params.get("status") or "all").strip()
+        search = (request.query_params.get("search") or "").strip()
+        date_from = _parse_bound(request.query_params.get("date_from"), end=False)
+        date_to = _parse_bound(request.query_params.get("date_to"), end=True)
+
+        try:
+            page = max(1, int(request.query_params.get("page", 1)))
+        except ValueError:
+            page = 1
+        try:
+            page_size = max(1, min(50, int(request.query_params.get("page_size", 10))))
+        except ValueError:
+            page_size = 10
+
+        orders_qs = (
+            Order.objects
+            .select_related("user", "payment")
+            .prefetch_related(
+                "suborders__seller",
+                Prefetch(
+                    "payment__proofs",
+                    queryset=PaymentProof.objects.order_by("-uploaded_at", "-id"),
+                ),
+            )
+            .filter(payment__proofs__isnull=False)
+            .distinct()
+            .order_by("-created_at")
+        )
+
+        if date_from:
+            orders_qs = orders_qs.filter(created_at__gte=date_from)
+        if date_to:
+            orders_qs = orders_qs.filter(created_at__lte=date_to)
+
+        if search:
+            orders_qs = orders_qs.filter(
+                Q(number__icontains=search)
+                | Q(user__email__icontains=search)
+                | Q(shipping_address_snapshot__full_name__icontains=search)
+                | Q(shipping_address_snapshot__phone__icontains=search)
+            )
+
+        orders = list(orders_qs)
+
+        # Associer la derniere preuve (deja triee desc par Prefetch) a chaque commande
+        latest_proof_by_order = {}
+        for o in orders:
+            try:
+                ps = list(o.payment.proofs.all())
+            except Exception:
+                ps = []
+            if ps:
+                latest_proof_by_order[o.id] = ps[0]
+
+        # Filtre de statut au niveau client : clients ayant au moins une
+        # commande dont la derniere preuve a ce statut
+        if status_filter and status_filter != "all":
+            orders = [
+                o for o in orders
+                if latest_proof_by_order.get(o.id)
+                and latest_proof_by_order[o.id].status == status_filter
+            ]
+
+        groups = defaultdict(list)
+        for o in orders:
+            groups[o.user_id].append(o)
+
+        user_groups = list(groups.items())
+        user_groups.sort(key=lambda g: max(o.created_at for o in g[1]), reverse=True)
+
+        total_clients = len(user_groups)
+        start = (page - 1) * page_size
+        page_groups = user_groups[start:start + page_size]
+
+        ctx = {"request": request}
+        results = []
+        for user_id, user_orders in page_groups:
+            user_orders.sort(key=lambda o: o.created_at, reverse=True)
+            user = user_orders[0].user
+            addr = (user_orders[0].shipping_address_snapshot or {})
+            client_name = _client_full_name(user, addr)
+            phone = addr.get("phone") or getattr(user, "phone", "") or ""
+
+            total_amount = sum((o.total or Decimal("0.00")) for o in user_orders)
+            pending_n = sum(
+                1 for o in user_orders
+                if latest_proof_by_order.get(o.id)
+                and latest_proof_by_order[o.id].status == PaymentProof.Status.EN_ATTENTE
+            )
+            accepted_n = sum(
+                1 for o in user_orders
+                if latest_proof_by_order.get(o.id)
+                and latest_proof_by_order[o.id].status == PaymentProof.Status.ACCEPTE
+            )
+            refused_n = sum(
+                1 for o in user_orders
+                if latest_proof_by_order.get(o.id)
+                and latest_proof_by_order[o.id].status == PaymentProof.Status.REFUSE
+            )
+            last_at = max(o.created_at for o in user_orders)
+
+            orders_data = [
+                AdminPaymentOrderSummarySerializer(o, context=ctx).data
+                for o in user_orders
+            ]
+
+            results.append({
+                "user_id": user_id,
+                "client_name": client_name,
+                "user_email": user.email,
+                "phone": phone,
+                "orders_count": len(user_orders),
+                "total_amount": str(total_amount.quantize(Decimal("0.01"))),
+                "pending_count": pending_n,
+                "accepted_count": accepted_n,
+                "refused_count": refused_n,
+                "last_order_at": last_at.isoformat() if last_at else None,
+                "orders": orders_data,
+            })
+
+        return Response({
+            "count": total_clients,
+            "page": page,
+            "page_size": page_size,
+            "results": results,
+        })
+
+
+class AdminPaymentOrderDetailView(APIView):
+    """GET /api/admin/payments/orders/<int:pk>/ ? detail complet."""
+    permission_classes = [IsManager]
+
+    def get(self, request, pk):
+        order = get_object_or_404(
+            Order.objects
+            .select_related("user", "payment")
+            .prefetch_related(
+                "suborders__seller",
+                "suborders__items__product__images",
+                "suborders__items__product__categories",
+                "suborders__items__product__variants",
+                "suborders__items__variant__size",
+                "suborders__items__variant__color",
+                Prefetch(
+                    "payment__proofs",
+                    queryset=PaymentProof.objects.order_by("-uploaded_at", "-id"),
+                ),
+            ),
+            pk=pk,
+        )
+        return Response(AdminPaymentOrderDetailSerializer(order, context={"request": request}).data)
