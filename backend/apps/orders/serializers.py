@@ -3,13 +3,27 @@ from .models import Order, SubOrder, OrderItem, OrderStatusHistory
 
 
 class OrderItemSerializer(serializers.ModelSerializer):
+    product_image = serializers.SerializerMethodField()
+
     class Meta:
         model = OrderItem
         fields = (
-            "id", "product", "variant", "product_name", "variant_label",
+            "id", "product", "variant", "product_name", "product_image", "variant_label",
             "quantity", "unit_price", "line_total",
             "measurements_snapshot", "measurements_text",
         )
+
+    def get_product_image(self, obj):
+        try:
+            if obj.product:
+                img = obj.product.images.filter(is_main=True).first() or obj.product.images.first()
+                if img and img.image:
+                    request = self.context.get("request")
+                    url = img.image.url
+                    return request.build_absolute_uri(url) if request else url
+        except Exception:
+            pass
+        return None
 
 
 class SubOrderSerializer(serializers.ModelSerializer):
@@ -73,6 +87,8 @@ class OrderSerializer(serializers.ModelSerializer):
             "payment_method_name": p.payment_method_name_snapshot or (pm.name if pm else None),
             "payment_method_details": p.payment_method_details_snapshot or (pm.payment_details if pm else None),
             "payment_method_instructions": p.payment_method_instructions_snapshot or (pm.instructions if pm else None),
+            "payment_method_account_number": p.payment_method_account_number_snapshot or (pm.account_number if pm else None),
+            "payment_method_account_name": p.payment_method_account_name_snapshot or (pm.account_name if pm else None),
         }
 
 

@@ -131,3 +131,79 @@ class PaymentMethodPublicListView(APIView):
         return Response(
             PaymentMethodSerializer(qs, many=True, context={"request": request}).data
         )
+
+
+class PaymentMethodUpdateView(APIView):
+    """
+    PATCH /api/payments/orders/<order_number>/payment-method/
+    body: {"payment_method_code": "waafi"}
+
+    Permet au client de changer la methode de paiement tant que la preuve
+    n'est pas acceptee. Met a jour Payment + snapshots.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, order_number):
+        from apps.orders.models import Order
+        from .models import PaymentMethod
+
+        order = get_object_or_404(Order, number=order_number, user=request.user)
+
+        if order.status in (
+            Order.Status.PAIEMENT_VERIFIE,
+            Order.Status.EN_PREPARATION,
+            Order.Status.EXPEDIEE,
+            Order.Status.LIVREE,
+        ):
+            return Response(
+                {"detail": "Commande deja payee : methode non modifiable."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if order.status in (Order.Status.ANNULEE, Order.Status.REMBOURSEE):
+            return Response(
+                {"detail": "Commande annulee ou remboursee : methode non modifiable."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            payment = order.payment
+        except Payment.DoesNotExist:
+            return Response({"detail": "Paiement introuvable."}, status=status.HTTP_404_NOT_FOUND)
+
+        if payment.proofs.filter(status=PaymentProof.Status.ACCEPTE).exists():
+            return Response(
+                {"detail": "Paiement deja accepte : methode non modifiable."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        code = (request.data.get("payment_method_code") or "").strip()
+        if not code:
+            return Response(
+                {"detail": "payment_method_code requis."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        pm = PaymentMethod.objects.filter(code=code, is_active=True).first()
+        if not pm:
+            return Response(
+                {"detail": "Methode introuvable ou inactive."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        payment.method = pm.legacy_method or "autre"
+        payment.payment_method = pm
+        payment.payment_method_name_snapshot = pm.name
+        payment.payment_method_details_snapshot = pm.payment_details
+        payment.payment_method_instructions_snapshot = pm.instructions
+        payment.payment_method_account_number_snapshot = pm.account_number
+        payment.payment_method_account_name_snapshot = pm.account_name
+        payment.save()
+
+        return Response({
+            "detail": "Methode mise a jour.",
+            "method_code": pm.code,
+            "method_name": pm.name,
+            "account_number": pm.account_number,
+            "account_name": pm.account_name,
+        })

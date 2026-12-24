@@ -17,9 +17,9 @@ class OrderListCreateView(APIView):
 
     def get(self, request):
         qs = Order.objects.filter(user=request.user).prefetch_related(
-            "items", "status_history"
+            "items__product__images", "items__variant", "status_history"
         ).order_by("-created_at")
-        return Response(OrderSerializer(qs, many=True).data)
+        return Response(OrderSerializer(qs, many=True, context={"request": request}).data)
 
     def post(self, request):
         serializer = CheckoutSerializer(data=request.data)
@@ -28,17 +28,17 @@ class OrderListCreateView(APIView):
             order = create_order_from_cart(user=request.user, validated_data=serializer.validated_data)
         except CheckoutError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(OrderSerializer(order).data, status=status.HTTP_201_CREATED)
+        return Response(OrderSerializer(order, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
 
 class OrderDetailView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, number):
-        order = Order.objects.filter(number=number, user=request.user).first()
+        order = Order.objects.filter(number=number, user=request.user).prefetch_related("items__product__images", "items__variant").first()
         if not order:
             return Response({"detail": "Introuvable."}, status=status.HTTP_404_NOT_FOUND)
-        return Response(OrderSerializer(order).data)
+        return Response(OrderSerializer(order, context={"request": request}).data)
 
 
 from django.http import FileResponse
