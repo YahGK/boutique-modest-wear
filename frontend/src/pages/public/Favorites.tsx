@@ -78,9 +78,9 @@ export function FavoritesPage() {
                     <Link to={`/produit/${p.slug}`}>{p.name}</Link>
                   </h3>
                   <div className="flex items-baseline gap-2 flex-wrap">
-                    <span className="text-[11px] md:text-[12px] font-bold">{p.effective_price} €</span>
+                    <span className="text-[11px] md:text-[12px] font-bold">{p.effective_price} FDJ</span>
                     {p.promo_price && (
-                      <span className="text-[10px] text-muted line-through">{p.base_price} €</span>
+                      <span className="text-[10px] text-muted line-through">{p.base_price} FDJ</span>
                     )}
                   </div>
                 </div>

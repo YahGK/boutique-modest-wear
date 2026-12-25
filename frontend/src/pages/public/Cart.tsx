@@ -112,7 +112,7 @@ export function CartPage() {
                   <Link to={`/produit/${item.product_slug}`}>{item.product_name}</Link>
                 </h3>
                 <p>{item.variant_label}</p>
-                <p>{item.unit_price} € l'unité</p>
+                <p>{item.unit_price} FDJ l'unité</p>
 
                 {item.measurements && Object.keys(item.measurements).length > 0 && (
                   <div className="mt-2 p-2 border border-line bg-paper-warm text-[10px]">
@@ -157,7 +157,7 @@ export function CartPage() {
                   </button>
                 </div>
               </div>
-              <div className="cart-row-price hidden md:block">{item.line_total} €</div>
+              <div className="cart-row-price hidden md:block">{item.line_total} FDJ</div>
             </article>
           ))}
 
@@ -193,7 +193,7 @@ export function CartPage() {
                 couponResult.valid ? 'text-[#64745c]' : 'text-red-700'
               }`}>
                 {couponResult.valid
-                  ? `✓ Code appliqué · -${couponResult.discount_amount} €`
+                  ? `✓ Code appliqué · -${couponResult.discount_amount} FDJ`
                   : couponResult.detail || 'Code invalide'}
               </div>
             )}
@@ -204,12 +204,12 @@ export function CartPage() {
               Sous-total ({cart?.total_items ?? 0} article
               {cart?.total_items && cart.total_items > 1 ? 's' : ''})
             </span>
-            <strong>{subtotal.toFixed(2)} €</strong>
+            <strong>{subtotal.toFixed(2)} FDJ</strong>
           </div>
           {discount > 0 && (
             <div className="summary-line text-[#64745c]">
               <span>Remise</span>
-              <span>− {discount.toFixed(2)} €</span>
+              <span>− {discount.toFixed(2)} FDJ</span>
             </div>
           )}
           <div className="summary-line">
@@ -218,7 +218,7 @@ export function CartPage() {
           </div>
           <div className="summary-line total">
             <span>Total estimé</span>
-            <strong>{total.toFixed(2)} €</strong>
+            <strong>{total.toFixed(2)} FDJ</strong>
           </div>
 
           <p className="summary-note">

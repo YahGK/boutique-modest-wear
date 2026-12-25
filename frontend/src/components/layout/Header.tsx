@@ -34,6 +34,16 @@ export function Header() {
     staleTime: 30_000,
   })
 
+  const { data: notifications = [] } = useQuery<Array<{ is_read?: boolean }>>({
+    queryKey: ['notifications-header'],
+    queryFn: async () => (await api.get('/notifications/')).data,
+    enabled: !!user,
+    staleTime: 30_000,
+  })
+  const unreadCount = Array.isArray(notifications)
+    ? notifications.filter((n) => !n.is_read).length
+    : 0
+
   const accountPath = user
     ? user.role === 'admin' || user.role === 'manager'
       ? '/admin'
@@ -111,6 +121,20 @@ export function Header() {
                 {wishlist.length > 0 && (
                   <span className="inline-flex items-center justify-center min-w-[16px] md:min-w-[18px] h-[16px] md:h-[18px] rounded-full bg-accent-soft text-ink text-[8px] md:text-[9px] px-1">
                     {wishlist.length}
+                  </span>
+                )}
+              </Link>
+
+              {/* Notifications */}
+              <Link to="/compte/notifications" className="inline-flex items-center gap-1.5 text-[11px] text-ink hover:text-accent-dark transition-colors p-1.5" aria-label="Notifications" title="Notifications">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} className="w-[20px] h-[20px] md:w-[19px] md:h-[19px]">
+                  <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                </svg>
+                <span className="hidden md:inline">Notifications</span>
+                {unreadCount > 0 && (
+                  <span className="inline-flex items-center justify-center min-w-[16px] md:min-w-[18px] h-[16px] md:h-[18px] rounded-full bg-accent text-white text-[8px] md:text-[9px] px-1">
+                    {unreadCount > 99 ? '99+' : unreadCount}
                   </span>
                 )}
               </Link>

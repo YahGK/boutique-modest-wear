@@ -327,7 +327,7 @@ export function ProductFormModal({ product, onClose }: Props) {
             </h3>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-[#433c35] mb-1.5">Prix de base (€) *</label>
+                <label className="block text-xs font-semibold text-[#433c35] mb-1.5">Prix de base (FDJ) *</label>
                 <input
                   type="text"
                   value={basePrice}
@@ -337,7 +337,7 @@ export function ProductFormModal({ product, onClose }: Props) {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#433c35] mb-1.5">Prix promo (€)</label>
+                <label className="block text-xs font-semibold text-[#433c35] mb-1.5">Prix promo (FDJ)</label>
                 <input
                   type="text"
                   value={promoPrice}

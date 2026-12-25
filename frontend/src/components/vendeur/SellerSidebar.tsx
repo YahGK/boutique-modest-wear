@@ -17,7 +17,7 @@ const GENERAL: NavItem[] = [
 ]
 
 const BUSINESS: NavItem[] = [
-  { to: '/vendeur/revenus', label: 'Revenus', icon: '€' },
+  { to: '/vendeur/revenus', label: 'Revenus', icon: 'FDJ' },
   { to: '/vendeur/payouts', label: 'Versements', icon: '⇧' },
   { to: '/vendeur/abonnement', label: 'Abonnement', icon: '◐' },
   { to: '/vendeur/factures', label: 'Factures', icon: '⌗' },

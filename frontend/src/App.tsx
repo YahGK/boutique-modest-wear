@@ -56,7 +56,7 @@ import { SellerSettings } from './pages/vendeur/Settings'
 import { SellerInvoices } from './pages/vendeur/Invoices'
 import { useAuthBootstrap } from './hooks/useAuthBootstrap'
 import { RequireClient } from './components/client/RequireClient'
-import { ClientLayout } from './layouts/ClientLayout'
+import { ClientBoutiqueLayout } from './layouts/ClientBoutiqueLayout'
 import { ClientDashboard } from './pages/client/Dashboard'
 import { ClientOrders } from './pages/client/Orders'
 import { ClientOrderDetail } from './pages/client/OrderDetail'
@@ -147,7 +147,7 @@ export default function App() {
         path="/compte"
         element={
           <RequireClient>
-            <ClientLayout />
+            <ClientBoutiqueLayout />
           </RequireClient>
         }
       >

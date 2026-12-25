@@ -153,9 +153,9 @@ export function ProductCard({ product }: Props) {
           </Link>
         </h3>
         <div className="flex items-baseline gap-2 mt-1.5">
-          <span className="text-[14px] font-bold text-ink">{product.effective_price} €</span>
+          <span className="text-[14px] font-bold text-ink">{product.effective_price} FDJ</span>
           {hasPromo && (
-            <span className="text-[12px] text-muted line-through">{product.base_price} €</span>
+            <span className="text-[12px] text-muted line-through">{product.base_price} FDJ</span>
           )}
         </div>
 

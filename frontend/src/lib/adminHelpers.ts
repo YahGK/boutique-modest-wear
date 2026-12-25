@@ -1,7 +1,9 @@
-export const fmtEUR = (v: string | number | null | undefined) => {
+export const fmtFDJ = (v: string | number | null | undefined) => {
   const n = Number(v ?? 0)
-  return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(n || 0)
+  return `${(n || 0).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} FDJ`
 }
+
+export const fmtEUR = fmtFDJ
 
 export const fmtDate = (s?: string | null) =>
   s ? new Date(s).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'

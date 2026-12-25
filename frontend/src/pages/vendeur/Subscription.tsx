@@ -134,7 +134,7 @@ export function SellerSubscription() {
                 )}
                 <div className="mb-4">
                   <span className="font-sans text-3xl font-extrabold text-[#1B2B22]">
-                    {isFree ? '0 €' : fmtEUR(plan.price)}
+                    {isFree ? '0 FDJ' : fmtEUR(plan.price)}
                   </span>
                   {!isFree && (
                     <span className="text-xs text-[#6B7F73] ml-1">

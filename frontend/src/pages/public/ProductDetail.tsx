@@ -245,10 +245,10 @@ export function ProductDetailPage() {
               {product.name}
             </h1>
             <div className="text-[16px] md:text-[17px] font-bold my-3 md:my-4 flex items-baseline gap-2 flex-wrap">
-              {price} €
+              {price} FDJ
               {isPromo && (
                 <span className="text-muted font-normal line-through text-sm">
-                  {product.base_price} €
+                  {product.base_price} FDJ
                 </span>
               )}
             </div>
@@ -467,7 +467,7 @@ export function ProductDetailPage() {
               )}
 
               <p className="summary-note mt-4">
-                Paiement par preuve manuelle. Livraison offerte dès 100 €.
+                Paiement par preuve manuelle. Livraison offerte dès 10 000 FDJ.
               </p>
 
               <div className="mt-6">

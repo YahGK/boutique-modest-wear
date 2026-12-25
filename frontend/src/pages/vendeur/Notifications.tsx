@@ -22,7 +22,7 @@ interface NotificationsData {
 
 const KIND_META: Record<string, { bg: string; text: string; icon: string }> = {
   order_status: { bg: 'bg-[#FEF3C7]', text: 'text-[#854D0E]', icon: '⊟' },
-  payment: { bg: 'bg-[#DCFCE7]', text: 'text-[#166534]', icon: '€' },
+  payment: { bg: 'bg-[#DCFCE7]', text: 'text-[#166534]', icon: 'FDJ' },
   system: { bg: 'bg-[#F3F4F6]', text: 'text-[#374151]', icon: 'ℹ' },
 }
 

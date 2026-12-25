@@ -108,7 +108,7 @@ export function SellerPayouts() {
 
         <div>
           <label className="block text-xs font-semibold text-[#3C5547] mb-1.5">
-            Montant (€)
+            Montant (FDJ)
           </label>
           <input
             type="number"
