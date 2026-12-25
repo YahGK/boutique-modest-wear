@@ -291,6 +291,9 @@ class AdminOrderDetailSerializer(serializers.ModelSerializer):
             "archived_at", "archive_expires_at", "is_archived",
         ]
 
+    def get_is_archived(self, obj):
+        return obj.archived_at is not None
+
     def _addr(self, obj):
         return obj.shipping_address_snapshot or {}
 
