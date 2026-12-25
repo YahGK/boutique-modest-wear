@@ -229,3 +229,301 @@ class AdminOrderArchivesView(APIView):
             "page_size": page_size,
             "results": AdminOrderListSerializer(slice_qs, many=True, context={"request": request}).data,
         })
+
+
+# ═══════════════════════════════════════════════════════════════════════
+#  Dossier client — Historique complet (commandes + paiements + litiges)
+# ═══════════════════════════════════════════════════════════════════════
+
+class AdminCustomerDossierView(APIView):
+    """
+    GET /api/admin/orders/customer/<int:user_id>/dossier/
+    Paramètres optionnels:
+      - search: nom/email/téléphone ou n° de commande
+      - date_from, date_to (YYYY-MM-DD) : filtre les commandes par date de création
+      - store : nom de boutique (filtre sur les suborders)
+      - price_min, price_max : filtre sur le total de la commande
+    Retourne: user, stats, orders (avec suborders/items/proofs), payments, disputes.
+    """
+    permission_classes = [IsManager]
+
+    def get(self, request, user_id):
+        from django.contrib.auth import get_user_model
+        from django.db.models import Q, Sum, Count, Prefetch
+        from django.utils.dateparse import parse_date
+        from apps.payments.models import PaymentProof
+
+        User = get_user_model()
+        user = get_object_or_404(User, pk=user_id)
+
+        # ── Params filtres ─────────────────────────────────────────
+        search = (request.query_params.get("search") or "").strip()
+        date_from = parse_date(request.query_params.get("date_from") or "")
+        date_to = parse_date(request.query_params.get("date_to") or "")
+        store_q = (request.query_params.get("store") or "").strip()
+        price_min = request.query_params.get("price_min")
+        price_max = request.query_params.get("price_max")
+
+        # ── Requête de base (toutes les commandes du client, archivées incluses)
+        orders_qs = (
+            Order.objects
+            .filter(user=user)
+            .select_related("user", "payment")
+            .prefetch_related(
+                "suborders__seller",
+                "suborders__items__product__images",
+                "suborders__items__variant__size",
+                "suborders__items__variant__color",
+                "suborders__items__product__categories",
+                "suborders__items__product__occasions",
+                "items",
+                Prefetch(
+                    "payment__proofs",
+                    queryset=PaymentProof.objects.order_by("-uploaded_at", "-id"),
+                ),
+                "disputes",
+            )
+            .order_by("-created_at")
+        )
+
+        if date_from:
+            orders_qs = orders_qs.filter(created_at__date__gte=date_from)
+        if date_to:
+            orders_qs = orders_qs.filter(created_at__date__lte=date_to)
+        if price_min:
+            try: orders_qs = orders_qs.filter(total__gte=price_min)
+            except Exception: pass
+        if price_max:
+            try: orders_qs = orders_qs.filter(total__lte=price_max)
+            except Exception: pass
+        if store_q:
+            orders_qs = orders_qs.filter(
+                suborders__seller__commercial_name__icontains=store_q
+            ).distinct()
+        if search:
+            orders_qs = orders_qs.filter(
+                Q(number__icontains=search)
+                | Q(shipping_address_snapshot__full_name__icontains=search)
+                | Q(user__email__icontains=search)
+            )
+
+        orders = list(orders_qs)
+
+        # ── Stats globales (sur toutes les commandes du user, sans filtre)
+        all_orders = Order.objects.filter(user=user)
+        stats = all_orders.aggregate(
+            total_orders=Count("id"),
+            total_spent=Sum("total"),
+        )
+        total_orders = stats["total_orders"] or 0
+        total_spent = stats["total_spent"] or 0
+
+        delivered_count = all_orders.filter(status="livree").count()
+        pending_payment_count = all_orders.filter(status__in=["en_attente_paiement", "preuve_envoyee"]).count()
+        archived_count = all_orders.filter(archived_at__isnull=False).count()
+
+        # ── Litiges du client
+        disputes_qs = []
+        try:
+            from apps.disputes.models import Dispute
+            for d in Dispute.objects.filter(user=user).select_related("order").order_by("-created_at"):
+                disputes_qs.append({
+                    "id": d.id,
+                    "order_id": d.order_id,
+                    "order_number": d.order.number if d.order_id else None,
+                    "type": d.type,
+                    "type_display": d.get_type_display() if hasattr(d, "get_type_display") else d.type,
+                    "status": d.status,
+                    "status_display": d.get_status_display() if hasattr(d, "get_status_display") else d.status,
+                    "subject": d.subject,
+                    "description": d.description,
+                    "resolution": d.resolution,
+                    "resolution_note": d.resolution_note,
+                    "refund_amount": str(d.refund_amount) if d.refund_amount is not None else None,
+                    "created_at": d.created_at.isoformat() if d.created_at else None,
+                })
+        except Exception:
+            pass
+
+        # ── Sérialisation des commandes (avec sous-commandes, produits, preuves)
+        orders_data = []
+        payments_flat = []
+        for o in orders:
+            # Preuves du paiement
+            proofs_data = []
+            try:
+                proofs = list(o.payment.proofs.all())
+            except Exception:
+                proofs = []
+            for p in proofs:
+                proofs_data.append({
+                    "id": p.id,
+                    "status": p.status,
+                    "status_display": p.get_status_display(),
+                    "rejection_reason": p.rejection_reason or "",
+                    "note": p.note or "",
+                    "uploaded_at": p.uploaded_at.isoformat() if p.uploaded_at else None,
+                    "verified_at": p.verified_at.isoformat() if p.verified_at else None,
+                    "verified_by_email": p.verified_by.email if p.verified_by_id else None,
+                    "file_url": f"/payments/proofs/{p.id}/file/",
+                })
+                payments_flat.append({
+                    "id": p.id,
+                    "order_number": o.number,
+                    "order_id": o.id,
+                    "amount": str(o.payment.amount) if hasattr(o, "payment") else str(o.total),
+                    "method": o.payment.get_method_display() if hasattr(o, "payment") else None,
+                    "status": p.status,
+                    "status_display": p.get_status_display(),
+                    "rejection_reason": p.rejection_reason or "",
+                    "uploaded_at": p.uploaded_at.isoformat() if p.uploaded_at else None,
+                    "verified_at": p.verified_at.isoformat() if p.verified_at else None,
+                    "verified_by_email": p.verified_by.email if p.verified_by_id else None,
+                    "file_url": f"/payments/proofs/{p.id}/file/",
+                })
+
+            # Sous-commandes / boutiques
+            suborders_data = []
+            for sub in o.suborders.all():
+                seller = sub.seller
+                shop_name = seller.commercial_name if seller else "Maison Modest"
+                try:
+                    from apps.stores.models import SellerStore
+                    st = SellerStore.objects.filter(seller=seller).first() if seller else None
+                    if st:
+                        shop_name = getattr(st, "name", None) or getattr(st, "shop_name", None) or shop_name
+                except Exception:
+                    pass
+
+                items_data = []
+                for it in sub.items.all():
+                    img_url = None
+                    try:
+                        if it.product:
+                            img = it.product.images.filter(is_main=True).first() or it.product.images.first()
+                            if img and img.image:
+                                img_url = request.build_absolute_uri(img.image.url)
+                    except Exception:
+                        pass
+                    items_data.append({
+                        "id": it.id,
+                        "product_name": it.product_name,
+                        "product_image": img_url,
+                        "variant_label": it.variant_label or "",
+                        "quantity": it.quantity,
+                        "unit_price": str(it.unit_price),
+                        "line_total": str(it.line_total),
+                        "measurements_text": it.measurements_text or "",
+                    })
+
+                suborders_data.append({
+                    "id": sub.id,
+                    "number": sub.number,
+                    "shop_name": shop_name,
+                    "seller_name": seller.commercial_name if seller else "Plateforme",
+                    "status": sub.status,
+                    "status_display": sub.get_status_display(),
+                    "subtotal": str(sub.subtotal),
+                    "total": str(sub.total),
+                    "items": items_data,
+                })
+
+            orders_data.append({
+                "id": o.id,
+                "number": o.number,
+                "status": o.status,
+                "status_display": o.get_status_display(),
+                "total": str(o.total),
+                "subtotal": str(o.subtotal),
+                "created_at": o.created_at.isoformat() if o.created_at else None,
+                "paid_at": o.paid_at.isoformat() if o.paid_at else None,
+                "delivered_at": o.delivered_at.isoformat() if o.delivered_at else None,
+                "archived_at": o.archived_at.isoformat() if o.archived_at else None,
+                "store_names": list({s["shop_name"] for s in suborders_data}),
+                "suborders": suborders_data,
+                "proofs": proofs_data,
+            })
+
+        # ── Infos utilisateur
+        address_snapshot = {}
+        if all_orders.exists():
+            first = all_orders.order_by("-created_at").first()
+            address_snapshot = first.shipping_address_snapshot or {}
+
+        return Response({
+            "user": {
+                "id": user.id,
+                "email": user.email,
+                "full_name": (
+                    user.get_full_name().strip()
+                    if hasattr(user, "get_full_name") and user.get_full_name().strip()
+                    else address_snapshot.get("full_name") or user.email
+                ),
+                "phone": address_snapshot.get("phone") or getattr(user, "phone", "") or "",
+                "date_joined": user.date_joined.isoformat() if hasattr(user, "date_joined") and user.date_joined else None,
+                "is_active": getattr(user, "is_active", True),
+            },
+            "stats": {
+                "total_orders": total_orders,
+                "total_spent": str(total_spent),
+                "delivered_count": delivered_count,
+                "pending_payment_count": pending_payment_count,
+                "archived_count": archived_count,
+                "disputes_count": len(disputes_qs),
+            },
+            "orders": orders_data,
+            "payments": payments_flat,
+            "disputes": disputes_qs,
+        })
+
+
+class AdminClientsWithOrdersView(APIView):
+    """GET /api/admin/orders/clients-with-orders/?search=... — uniquement les clients ayant au moins 1 commande."""
+    permission_classes = [IsManager]
+
+    def get(self, request):
+        from django.contrib.auth import get_user_model
+        from django.db.models import Count, Sum, Max, Q
+        from django.db.models.functions import Coalesce
+        User = get_user_model()
+
+        qs = (
+            User.objects
+            .filter(orders__isnull=False)
+            .annotate(
+                orders_count=Count("orders", distinct=True),
+                total_spent=Coalesce(Sum("orders__total"), 0),
+                last_order_at=Max("orders__created_at"),
+            )
+            .order_by("-last_order_at", "-id")
+        )
+
+        search = (request.query_params.get("search") or "").strip()
+        if search:
+            qs = qs.filter(
+                Q(email__icontains=search)
+                | Q(first_name__icontains=search)
+                | Q(last_name__icontains=search)
+            )
+
+        results = []
+        for u in qs[:200]:
+            full = ""
+            try:
+                full = (u.get_full_name() or "").strip()
+            except Exception:
+                full = ""
+            if not full:
+                full = u.email
+            results.append({
+                "id": u.id,
+                "email": u.email,
+                "full_name": full,
+                "phone": getattr(u, "phone", "") or "",
+                "date_joined": u.date_joined.isoformat() if getattr(u, "date_joined", None) else None,
+                "is_active": getattr(u, "is_active", True),
+                "orders_count": u.orders_count,
+                "total_spent": str(u.total_spent or "0"),
+                "last_order_at": u.last_order_at.isoformat() if u.last_order_at else None,
+            })
+        return Response(results)

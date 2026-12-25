@@ -312,20 +312,28 @@ class AdminOrderDetailSerializer(serializers.ModelSerializer):
             p = obj.payment
         except Exception:
             return None
-        pm = p.payment_method if p.payment_method_id else None
-        return {
-            "id": p.id,
-            "method": p.method,
-            "method_display": p.get_method_display(),
-            "amount": str(p.amount),
-            "note": p.note or "",
-            "payment_method": pm.id if pm else None,
-            "payment_method_name": p.payment_method_name_snapshot or (pm.name if pm else None),
-            "payment_method_details": p.payment_method_details_snapshot or (pm.payment_details if pm else None),
-            "payment_method_account_number": p.payment_method_account_number_snapshot or (pm.account_number if pm else None),
-            "payment_method_account_name": p.payment_method_account_name_snapshot or (pm.account_name if pm else None),
-        }
-
+        pm = None
+        try:
+            if getattr(p, "payment_method_id", None):
+                from apps.payments.models import PaymentMethod
+                pm = PaymentMethod.objects.filter(pk=p.payment_method_id).first()
+        except Exception:
+            pm = None
+        try:
+            return {
+                "id": p.id,
+                "method": p.method,
+                "method_display": p.get_method_display() if hasattr(p, "get_method_display") else p.method,
+                "amount": str(p.amount),
+                "note": getattr(p, "note", "") or "",
+                "payment_method": pm.id if pm else None,
+                "payment_method_name": getattr(p, "payment_method_name_snapshot", "") or (pm.name if pm else None),
+                "payment_method_details": getattr(p, "payment_method_details_snapshot", "") or (pm.payment_details if pm else None),
+                "payment_method_account_number": getattr(p, "payment_method_account_number_snapshot", "") or (pm.account_number if pm else None),
+                "payment_method_account_name": getattr(p, "payment_method_account_name_snapshot", "") or (pm.account_name if pm else None),
+            }
+        except Exception:
+            return None
     def get_payment_proofs(self, obj):
         try:
             proofs = list(obj.payment.proofs.all())

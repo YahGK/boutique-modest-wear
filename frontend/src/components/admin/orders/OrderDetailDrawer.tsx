@@ -433,7 +433,7 @@ export function OrderDetailDrawer({
   const [refuseReason, setRefuseReason] = useState('')
   const [cancelReason, setCancelReason] = useState('')
 
-  const { data: order, isLoading, isError } = useQuery<OrderDetail>({
+  const { data: order, isLoading, isError, error } = useQuery<OrderDetail>({
     queryKey: ['admin-order-detail', orderId],
     queryFn: async () => {
       const { data } = await api.get(`/admin/orders/${orderId}/`)
@@ -526,7 +526,10 @@ export function OrderDetailDrawer({
           <div className="p-10 text-center text-muted">Chargement…</div>
         ) : isError || !order ? (
           <div className="p-10 text-center">
-            <div className="text-red-700 text-[13px] mb-3">Impossible de charger la commande.</div>
+            <div className="text-red-700 text-[13px] mb-1">Impossible de charger la commande.</div>
+            <div className="text-[11px] text-muted mb-3">
+              {(error as any)?.response?.data?.detail || (error as any)?.message || 'Erreur inconnue'}
+            </div>
             <button onClick={onClose} className="btn btn-outline btn-sm">Fermer</button>
           </div>
         ) : (
