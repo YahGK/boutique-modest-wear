@@ -60,7 +60,7 @@ class PaymentProofUploadView(APIView):
         # Notifie les admins
         from django.contrib.auth import get_user_model
         User = get_user_model()
-        for admin in User.objects.filter(role=User.Role.ADMIN, is_active=True):
+        for admin in User.objects.filter(role__in=[User.Role.ADMIN, User.Role.SUPER_ADMIN], is_active=True):
             notify(
                 admin, kind="payment",
                 title=f"Nouvelle preuve ? v?rifier : {order.number}",

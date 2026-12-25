@@ -29,7 +29,7 @@ class ContactMessageCreateView(APIView):
         msg = serializer.save()
 
         # Notifie les admins (in-app)
-        for admin in User.objects.filter(role=User.Role.ADMIN, is_active=True):
+        for admin in User.objects.filter(role__in=[User.Role.ADMIN, User.Role.SUPER_ADMIN], is_active=True):
             notify(
                 admin, kind="system",
                 title=f"Nouveau message : {msg.subject}",

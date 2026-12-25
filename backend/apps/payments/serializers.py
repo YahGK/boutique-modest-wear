@@ -46,7 +46,7 @@ class PaymentMethodSerializer(serializers.ModelSerializer):
         fields = (
             "id", "name", "code", "logo_url",
             "description", "instructions", "payment_details",
-            "legacy_method", "is_active", "display_order",
+            "legacy_method", "account_number", "account_name", "is_active", "display_order",
         )
         read_only_fields = ("id",)
 

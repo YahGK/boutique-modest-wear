@@ -51,6 +51,8 @@ class Payment(models.Model):
     payment_method_name_snapshot = models.CharField(max_length=100, blank=True)
     payment_method_details_snapshot = models.TextField(blank=True)
     payment_method_instructions_snapshot = models.TextField(blank=True)
+    payment_method_account_number_snapshot = models.CharField(max_length=120, blank=True)
+    payment_method_account_name_snapshot = models.CharField(max_length=200, blank=True)
 
     def __str__(self):
         return f"Paiement {self.order.number} ({self.get_method_display()})"
@@ -71,6 +73,8 @@ class PaymentMethod(models.Model):
         max_length=20, default="autre",
         help_text="Mapping vers Payment.method (legacy : virement / mobile_money / autre).",
     )
+    account_number = models.CharField(max_length=120, blank=True, help_text="Numero commercial / IBAN / telephone a afficher au client")
+    account_name = models.CharField(max_length=200, blank=True, help_text="Nom du beneficiaire a afficher au client")
     is_active = models.BooleanField(default=True)
     display_order = models.PositiveSmallIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)

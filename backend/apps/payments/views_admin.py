@@ -179,56 +179,26 @@ class AdminPaymentProofRefuseView(APIView):
 
         from .services import refuse_payment_proof
         try:
-            proof, cart_summary = refuse_payment_proof(proof, by_user=request.user, reason=reason)
+            proof, _ = refuse_payment_proof(proof, by_user=request.user, reason=reason)
         except ValueError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
         order = proof.payment.order
-        # Message client (cf. cahier des charges ?8)
-        msg = (
-            f"Votre preuve de paiement pour la commande {order.number} a ete refusee. "
-            f"Motif : {reason}. "
-        )
-        if cart_summary.get("returned", 0) > 0:
-            msg += "Les articles concernes ont ete remis dans votre panier. "
-            if cart_summary.get("unavailable"):
-                msg += "Certains articles ne sont plus disponibles et n'ont pas ete remis. "
-            msg += "Vous pouvez verifier les informations et effectuer une nouvelle commande."
-        else:
-            msg += "Aucun article n'a pu etre remis dans votre panier (produits indisponibles)."
-
         notify(
             order.user, kind="payment_refused",
             title="Paiement refuse",
-            message=msg,
-            link=f"/account/orders/{order.number}",
+            message=(
+                f"Votre preuve de paiement pour la commande {order.number} a ete refusee. "
+                f"Motif : {reason}. Vous pouvez envoyer une nouvelle preuve."
+            ),
+            link=f"/compte/commandes/{order.number}",
         )
 
-        # Notification additionnelle : articles remis dans le panier
-        if cart_summary.get("returned", 0) > 0:
-            notify(
-                order.user, kind="payment",
-                title="Articles remis dans votre panier",
-                message=(
-                    f"Les articles de la commande {order.number} ont ete replaces dans votre panier. "
-                    f"Vous pouvez passer une nouvelle commande."
-                ),
-                link="/cart",
-            )
-
         return Response({
-            "detail": "Preuve refusee. Commande annulee." + (
-                f" {cart_summary['returned']} article(s) remis dans le panier."
-                if cart_summary.get("returned", 0) > 0 else ""
-            ),
+            "detail": "Preuve refusee. La commande repasse en attente de paiement.",
             "order_status": order.status,
-            "cart_return": cart_summary,
         })
 
-
-# ???????????????????????????????????????????????????????????????????????
-#  L4+ ? Nouveaux endpoints : stats, clients group?s, d?tail commande
-# ???????????????????????????????????????????????????????????????????????
 
 class AdminPaymentStatsView(APIView):
     """GET /api/admin/payments/stats/ ? 6 KPI globaux."""

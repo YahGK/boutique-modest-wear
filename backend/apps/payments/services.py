@@ -127,8 +127,9 @@ def _create_commission_for_suborder(suborder, rate, order, by_user):
 @transaction.atomic
 def refuse_payment_proof(proof, by_user=None, reason=""):
     """
-    Refuse une preuve de paiement, annule la commande, restocke, et remet les
-    articles dans le panier du client. Retourne (proof, cart_summary).
+    Refuse une preuve de paiement. La commande repasse a EN_ATTENTE_PAIEMENT
+    (le client peut envoyer une nouvelle preuve). Pas d'annulation, pas de
+    restock, pas de retour panier.
     """
     if not reason or not str(reason).strip():
         raise ValueError("Un motif de refus est obligatoire.")
@@ -140,9 +141,6 @@ def refuse_payment_proof(proof, by_user=None, reason=""):
     reason_clean = str(reason).strip()
     order = proof.payment.order
     old_order_status = order.status
-    was_already_cancelled = old_order_status in (
-        Order.Status.ANNULEE, Order.Status.REMBOURSEE,
-    )
 
     # 1. Marquer la preuve refusee
     proof.status = PaymentProof.Status.REFUSE
@@ -151,24 +149,26 @@ def refuse_payment_proof(proof, by_user=None, reason=""):
     proof.verified_at = timezone.now()
     proof.save()
 
-    # 2. Annuler la commande (si pas deja annulee)
-    if not was_already_cancelled:
-        order.set_status(
-            Order.Status.ANNULEE,
-            by_user=by_user,
-            note=f"Preuve de paiement refusee : {reason_clean}",
-        )
-        if hasattr(order, "cancelled_at") and not order.cancelled_at:
-            order.cancelled_at = timezone.now()
-            order.save(update_fields=["cancelled_at"])
+    # 2. Faire repasser la commande en attente de paiement si elle etait en preuve_envoyee
+    preuve_envoyee = _status(Order, "PREUVE_ENVOYEE")
+    en_attente = _status(Order, "EN_ATTENTE_PAIEMENT")
+    if old_order_status == preuve_envoyee:
+        order.status = en_attente
+        order.save(update_fields=["status", "updated_at"])
+        try:
+            from apps.orders.models import OrderStatusHistory
+            OrderStatusHistory.objects.create(
+                order=order,
+                from_status=old_order_status,
+                to_status=en_attente,
+                changed_by=by_user,
+                note=f"Preuve refusee : {reason_clean}",
+            )
+        except Exception:
+            pass
 
-        # 3. Restock des variantes
-        _restock_order_items_for_refusal(order)
-
-    # 4. Retour au panier (idempotent)
-    cart_summary = _return_order_items_to_cart(order)
-
-    return proof, cart_summary
+    # Signature conservee pour ne pas casser les appelants : cart_summary vide
+    return proof, {"returned": 0, "skipped": 0, "unavailable": []}
 
 
 def _restock_order_items_for_refusal(order):

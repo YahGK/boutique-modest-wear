@@ -135,14 +135,27 @@ def create_order_from_cart(*, user, validated_data):
         v.id: v
         for v in ProductVariant.objects.select_for_update().filter(id__in=variant_ids)
     }
+    # Agregation stock par variante (2 lignes panier du meme variant + mesures
+    # differentes doivent etre additionnees avant comparaison stock).
+    from collections import defaultdict as _defaultdict
+    qty_by_variant = _defaultdict(int)
     for it in items:
-        if it.variant:
-            v = locked.get(it.variant_id)
-            if not v or v.stock < it.quantity:
-                raise CheckoutError(
-                    f"Stock insuffisant pour {it.product.name} "
-                    f"({it.variant.color.name}/{it.variant.size.name})."
-                )
+        if it.variant_id:
+            qty_by_variant[it.variant_id] += it.quantity
+
+    for variant_id, total_qty in qty_by_variant.items():
+        v = locked.get(variant_id)
+        if not v or v.stock < total_qty:
+            ref = next((i for i in items if i.variant_id == variant_id), None)
+            pname = ref.product.name if ref else "?"
+            vlabel = ""
+            if ref and ref.variant:
+                vlabel = f"({ref.variant.color.name}/{ref.variant.size.name})"
+            dispo = v.stock if v else 0
+            raise CheckoutError(
+                f"Stock insuffisant pour {pname} {vlabel} "
+                f"(total demande : {total_qty}, disponible : {dispo})."
+            )
         if it.product.requires_measurements and not it.measurements:
             raise CheckoutError(f"Mesures manquantes pour {it.product.name}.")
 
@@ -227,6 +240,8 @@ def create_order_from_cart(*, user, validated_data):
             payment_method_name_snapshot=pm.name,
             payment_method_details_snapshot=pm.payment_details,
             payment_method_instructions_snapshot=pm.instructions,
+            payment_method_account_number_snapshot=pm.account_number,
+            payment_method_account_name_snapshot=pm.account_name,
         )
     else:
         Payment.objects.create(

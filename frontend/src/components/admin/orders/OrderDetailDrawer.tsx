@@ -784,7 +784,7 @@ export function OrderDetailDrawer({
                   className="input-clean w-full"
                 />
                 <div className="text-[10px] text-muted mt-2">
-                  La commande sera annulée et les articles remis dans le panier du client.
+                  La commande repassera en attente de paiement. Le client pourra envoyer une nouvelle preuve.
                 </div>
               </div>
             )}
