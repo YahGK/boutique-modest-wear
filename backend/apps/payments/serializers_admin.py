@@ -65,6 +65,7 @@ class AdminPaymentProofSerializer(serializers.ModelSerializer):
     file_name = serializers.SerializerMethodField()
     is_pdf = serializers.SerializerMethodField()
     verified_by_email = serializers.SerializerMethodField()
+    is_archived = serializers.SerializerMethodField()
 
     class Meta:
         model = PaymentProof
@@ -76,6 +77,7 @@ class AdminPaymentProofSerializer(serializers.ModelSerializer):
             "file", "file_url", "file_name", "is_pdf",
             "note", "status", "rejection_reason",
             "verified_by", "verified_by_email", "verified_at", "uploaded_at",
+            "archived_at", "archive_expires_at", "is_archived",
         ]
 
     def _order(self, obj):
@@ -141,6 +143,9 @@ class AdminPaymentProofSerializer(serializers.ModelSerializer):
 
     def get_verified_by_email(self, obj):
         return obj.verified_by.email if obj.verified_by_id else None
+
+    def get_is_archived(self, obj):
+        return obj.archived_at is not None
 
 
 class AdminPaymentProofBriefSerializer(serializers.ModelSerializer):

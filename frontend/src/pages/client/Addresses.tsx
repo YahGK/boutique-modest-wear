@@ -4,6 +4,7 @@ import api from '../../lib/api'
 
 interface Address {
   id: number
+  label?: string
   full_name: string
   phone?: string
   line1: string
@@ -69,7 +70,7 @@ export function ClientAddresses() {
           {addresses.map((a) => (
             <div key={a.id} className="bg-[#FAFDFB] border border-[#E3EFE8] rounded-2xl p-4">
               <div className="flex justify-between items-start gap-2 mb-2">
-                <strong className="text-sm text-[#1B2B22]">{a.full_name}</strong>
+                <strong className="text-sm text-[#1B2B22]">{a.label && (<span className="inline-block mr-2 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[.12em] bg-ink text-paper">{a.label}</span>)}{a.full_name}</strong>
                 {a.is_default && (
                   <span className="text-[9px] uppercase bg-[#EAF2ED] text-[#1F4D3A] px-2 py-0.5 rounded-full font-bold">
                     Par défaut
@@ -115,7 +116,8 @@ export function ClientAddresses() {
               className="p-5 space-y-3"
             >
               <div className="grid sm:grid-cols-2 gap-3">
-                <Fld label="Nom complet *" v={editing.full_name ?? ''} on={(v) => setEditing({ ...editing, full_name: v })} />
+                                <Fld label="Étiquette (ex. Maison, Travail)" v={editing.label ?? ''} on={(v) => setEditing({ ...editing, label: v })} span />
+<Fld label="Nom complet *" v={editing.full_name ?? ''} on={(v) => setEditing({ ...editing, full_name: v })} />
                 <Fld label="Téléphone" v={editing.phone ?? ''} on={(v) => setEditing({ ...editing, phone: v })} />
                 <Fld label="Adresse *" v={editing.line1 ?? ''} on={(v) => setEditing({ ...editing, line1: v })} span />
                 <Fld label="Complément" v={editing.line2 ?? ''} on={(v) => setEditing({ ...editing, line2: v })} span />

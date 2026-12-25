@@ -19,6 +19,7 @@ import { AdminLayout } from './layouts/AdminLayout'
 import { RequireAdmin } from './components/admin/RequireAdmin'
 import { AdminDashboard } from './pages/admin/Dashboard'
 import { AdminUsers } from './pages/admin/Users'
+import { ClientDossier } from './pages/admin/ClientDossier'
 import { AdminSellers } from './pages/admin/Sellers'
 import { AdminApplications } from './pages/admin/Applications'
 import { AdminStores } from './pages/admin/Stores'
@@ -26,6 +27,8 @@ import { AdminProducts } from './pages/admin/Products'
 import { AdminModeration } from './pages/admin/Moderation'
 import { AdminOrders } from './pages/admin/Orders'
 import { AdminPayments } from './pages/admin/Payments'
+import { AdminPaymentArchives } from './pages/admin/PaymentArchives'
+import { AdminPaymentMethods } from './pages/admin/PaymentMethods'
 import { AdminCommissions } from './pages/admin/Commissions'
 import { AdminSubscriptions } from './pages/admin/Subscriptions'
 import { AdminPayouts } from './pages/admin/Payouts'
@@ -94,6 +97,7 @@ export default function App() {
       >
         <Route index element={<AdminDashboard />} />
         <Route path="utilisateurs" element={<AdminUsers />} />
+        <Route path="utilisateurs/:id/historique" element={<ClientDossier />} />
         <Route path="vendeurs" element={<AdminSellers />} />
         <Route path="candidatures" element={<AdminApplications />} />
         <Route path="boutiques" element={<AdminStores />} />
@@ -101,6 +105,8 @@ export default function App() {
         <Route path="moderation" element={<AdminModeration />} />
         <Route path="commandes" element={<AdminOrders />} />
         <Route path="paiements" element={<AdminPayments />} />
+        <Route path="paiements/archives" element={<AdminPaymentArchives />} />
+        <Route path="methodes-paiement" element={<AdminPaymentMethods />} />
         <Route path="commissions" element={<AdminCommissions />} />
         <Route path="abonnements" element={<AdminSubscriptions />} />
         <Route path="versements" element={<AdminPayouts />} />

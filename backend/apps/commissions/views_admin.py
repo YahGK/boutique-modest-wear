@@ -428,3 +428,195 @@ class AdminCommissionOverviewView(APIView):
             "products": products,
             "series": series,
         })
+
+
+# ?????????????????????????????????????????????????????????????????????
+#  L2 ? Fiche vendeur detaillee (cahier des charges ? Partie 1 ?6)
+# ?????????????????????????????????????????????????????????????????????
+
+def _build_products_for_suborders(suborder_ids, request):
+    """Construit la ventilation produits a partir d'une liste de suborder_ids.
+    Allocation de la commission au prorata line_total/subtotal.
+    """
+    items_qs = (
+        OrderItem.objects.filter(suborder_id__in=suborder_ids)
+        .select_related("product", "suborder", "suborder__seller")
+    )
+    products_map = {}
+    for item in items_qs:
+        sub = item.suborder
+        if sub and sub.subtotal and sub.subtotal > 0:
+            share = item.line_total / sub.subtotal
+        else:
+            share = Decimal("0")
+        item_commission = (
+            (sub.commission_total or Decimal("0.00")) * share
+            if sub else Decimal("0.00")
+        )
+
+        key = item.product_id
+        if key not in products_map:
+            img_url = ""
+            try:
+                main_img = (
+                    item.product.images.filter(is_main=True).first()
+                    or item.product.images.first()
+                )
+                if main_img and main_img.image:
+                    img_url = request.build_absolute_uri(main_img.image.url)
+            except Exception:
+                pass
+
+            sku = ""
+            try:
+                v = item.product.variants.first()
+                if v and v.sku:
+                    sku = v.sku
+            except Exception:
+                pass
+
+            products_map[key] = {
+                "product_id": key,
+                "name": item.product_name,
+                "slug": getattr(item.product, "slug", "") or "",
+                "sku": sku,
+                "image": img_url,
+                "seller_id": sub.seller_id if sub else None,
+                "shop_name": (
+                    sub.seller.commercial_name if sub and sub.seller else "Plateforme"
+                ),
+                "quantity_sold": 0,
+                "revenue": Decimal("0.00"),
+                "commission": Decimal("0.00"),
+            }
+        products_map[key]["quantity_sold"] += item.quantity
+        products_map[key]["revenue"] += item.line_total
+        products_map[key]["commission"] += item_commission
+
+    products = []
+    for p in sorted(products_map.values(), key=lambda x: x["revenue"], reverse=True):
+        rev = p["revenue"]
+        comm = p["commission"]
+        seller_rev = rev - comm
+        avg_rate = (
+            (comm / rev * Decimal("100")).quantize(Decimal("0.01"))
+            if rev > 0 else Decimal("0.00")
+        )
+        products.append({
+            "product_id": p["product_id"],
+            "name": p["name"],
+            "slug": p["slug"],
+            "sku": p["sku"],
+            "image": p["image"],
+            "seller_id": p["seller_id"],
+            "shop_name": p["shop_name"],
+            "quantity_sold": p["quantity_sold"],
+            "revenue": str(rev.quantize(Decimal("0.01"))),
+            "commission": str(comm.quantize(Decimal("0.01"))),
+            "seller_revenue": str(seller_rev.quantize(Decimal("0.01"))),
+            "avg_rate": str(avg_rate),
+        })
+    return products
+
+
+class AdminSellerCommissionDetailView(APIView):
+    """
+    GET /api/admin/commissions/seller/<id>/?period=today
+    Fiche detaillee d'un vendeur : infos + balance temps reel + agregats periode
+    + produits + serie quotidienne + 50 dernieres commissions.
+    """
+    permission_classes = [IsManager]
+
+    def get(self, request, seller_id):
+        from apps.sellers.models import SellerProfile
+        from apps.payouts.models import SellerBalance
+
+        seller = get_object_or_404(SellerProfile, pk=seller_id)
+        period_key = request.query_params.get("period", "today")
+        date_from = request.query_params.get("date_from")
+        date_to = request.query_params.get("date_to")
+
+        from_dt, to_dt, pf, pt, label = _period_bounds(period_key, date_from, date_to)
+
+        comm_qs = _commission_qs(from_dt, to_dt).filter(seller=seller)
+        totals = _aggregate(comm_qs)
+        prev_totals = _aggregate(_commission_qs(pf, pt).filter(seller=seller))
+
+        suborder_ids = list(comm_qs.values_list("suborder_id", flat=True).distinct())
+        products = _build_products_for_suborders(suborder_ids, request)
+
+        # Serie quotidienne
+        series_raw = (
+            comm_qs.annotate(day=TruncDate("created_at", tzinfo=DJIBOUTI_TZ))
+            .values("day")
+            .annotate(revenue=Sum("base_amount"), commissions=Sum("amount"))
+            .order_by("day")
+        )
+        series = [
+            {
+                "date": row["day"].isoformat() if row["day"] else None,
+                "revenue": str((row["revenue"] or Decimal("0.00")).quantize(Decimal("0.01"))),
+                "commissions": str((row["commissions"] or Decimal("0.00")).quantize(Decimal("0.01"))),
+            }
+            for row in series_raw
+        ]
+
+        # 50 dernieres commissions
+        commissions_list = (
+            comm_qs.select_related("order", "suborder")
+            .order_by("-created_at")[:50]
+        )
+        commissions_data = [
+            {
+                "id": c.id,
+                "order_number": c.order.number if c.order_id else None,
+                "suborder_number": c.suborder.number if c.suborder_id else None,
+                "base_amount": str(c.base_amount),
+                "rate_applied": str(c.rate_applied),
+                "amount": str(c.amount),
+                "created_at": c.created_at.isoformat() if c.created_at else None,
+                "note": c.note or "",
+            }
+            for c in commissions_list
+        ]
+
+        # Balance temps reel
+        try:
+            bal = SellerBalance.objects.get(seller=seller)
+            balance_data = {
+                "pending": str(bal.pending_amount),
+                "available": str(bal.available_amount),
+                "total_earned": str(bal.total_earned),
+                "total_paid_out": str(bal.total_paid_out),
+            }
+        except SellerBalance.DoesNotExist:
+            balance_data = {
+                "pending": "0.00",
+                "available": "0.00",
+                "total_earned": "0.00",
+                "total_paid_out": "0.00",
+            }
+
+        return Response({
+            "seller": {
+                "id": seller.id,
+                "commercial_name": seller.commercial_name,
+                "manager_name": seller.manager_name,
+                "email": seller.email,
+                "city": seller.city,
+                "status": seller.status,
+            },
+            "balance": balance_data,
+            "period": {
+                "key": period_key,
+                "label": label,
+                "from": from_dt.isoformat() if from_dt else None,
+                "to": to_dt.isoformat() if to_dt else None,
+                "timezone": "Africa/Djibouti",
+            },
+            "totals": totals,
+            "previous_totals": prev_totals,
+            "products": products,
+            "series": series,
+            "commissions": commissions_data,
+        })

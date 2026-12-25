@@ -40,7 +40,7 @@ function initials(name: string): string {
 export function AdminUsers() {
   const [search, setSearch] = useState('')
 
-  const { data, isLoading, isError } = useQuery<Client[]>({
+  const { data, isLoading, isError, error } = useQuery<Client[]>({
     queryKey: ['admin-clients-with-orders', search],
     queryFn: async () => (await api.get('/admin/orders/clients-with-orders/', {
       params: { search: search.trim() || undefined },
@@ -59,7 +59,10 @@ export function AdminUsers() {
   if (isError) {
     return (
       <div className="border border-red-300 bg-red-50 text-red-700 p-4 text-[12px] rounded-xl">
-        Impossible de charger les clients.
+        <div className="font-bold mb-1">Impossible de charger les clients.</div>
+        <div className="text-[11px] opacity-80">
+          {(error as any)?.response?.status} — {(error as any)?.response?.data?.detail || (error as any)?.message || 'Erreur inconnue'}
+        </div>
       </div>
     )
   }
@@ -91,7 +94,18 @@ export function AdminUsers() {
       {/* Recherche */}
       <div className="mb-4 bg-surface border border-line rounded-xl p-4">
         <div className="relative">
-          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted text-[13px]">🔍</span>
+                    <svg
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none"
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="M21 21l-4.35-4.35" />
+          </svg>
           <input
             type="search"
             value={search}

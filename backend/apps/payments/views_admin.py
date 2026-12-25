@@ -50,6 +50,10 @@ class AdminPaymentProofListView(APIView):
             "payment__order", "payment__order__user", "verified_by"
         ).prefetch_related("payment__order__suborders__seller").order_by("-uploaded_at", "-id")
 
+        # Exclure les preuves archivees par defaut
+        if request.query_params.get("include_archived") not in ("1", "true", "True"):
+            qs = qs.filter(archived_at__isnull=True)
+
         status_param = request.query_params.get("status")
         if status_param:
             qs = qs.filter(status=status_param)
@@ -122,7 +126,7 @@ class AdminPaymentProofPendingCountView(APIView):
     permission_classes = [IsManager]
 
     def get(self, request):
-        qs = PaymentProof.objects.all()
+        qs = PaymentProof.objects.filter(archived_at__isnull=True)
         by_status = {
             "en_attente": qs.filter(status=PaymentProof.Status.EN_ATTENTE).count(),
             "accepte": qs.filter(status=PaymentProof.Status.ACCEPTE).count(),
@@ -206,7 +210,9 @@ class AdminPaymentStatsView(APIView):
 
     def get(self, request):
         from decimal import Decimal
-        qs = PaymentProof.objects.all()
+        qs = PaymentProof.objects.filter(archived_at__isnull=True)
+        archived_qs = PaymentProof.objects.filter(archived_at__isnull=False)
+        archived_total = archived_qs.count()
         pending = qs.filter(status=PaymentProof.Status.EN_ATTENTE).count()
         accepted = qs.filter(status=PaymentProof.Status.ACCEPTE).count()
         refused = qs.filter(status=PaymentProof.Status.REFUSE).count()
@@ -227,6 +233,7 @@ class AdminPaymentStatsView(APIView):
 
         return Response({
             "total": total,
+            "archived_total": archived_total,
             "pending": pending,
             "accepted": accepted,
             "refused": refused,
@@ -464,3 +471,119 @@ class AdminPaymentMethodDetailView(APIView):
             })
         pm.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# ═══════════════════════════════════════════════════════════════════════
+#  Archivage paiements (independant de l'archivage commandes)
+# ═══════════════════════════════════════════════════════════════════════
+
+class AdminPaymentProofArchivesView(APIView):
+    """GET /api/admin/payments/proofs/archives/ — preuves archivees."""
+    permission_classes = [IsManager]
+
+    def get(self, request):
+        qs = (
+            PaymentProof.objects
+            .filter(archived_at__isnull=False)
+            .select_related("payment__order", "payment__order__user", "verified_by")
+            .order_by("-archived_at")
+        )
+
+        status_param = request.query_params.get("status")
+        if status_param:
+            qs = qs.filter(status=status_param)
+
+        search = (request.query_params.get("search") or "").strip()
+        if search:
+            from django.db.models import Q
+            qs = qs.filter(
+                Q(payment__order__number__icontains=search)
+                | Q(payment__order__user__email__icontains=search)
+                | Q(payment__order__shipping_address_snapshot__full_name__icontains=search)
+            )
+
+        try:
+            page = max(1, int(request.query_params.get("page", 1)))
+        except ValueError:
+            page = 1
+        try:
+            page_size = max(1, min(100, int(request.query_params.get("page_size", 25))))
+        except ValueError:
+            page_size = 25
+
+        total = qs.count()
+        start = (page - 1) * page_size
+        slice_qs = qs[start:start + page_size]
+
+        return Response({
+            "count": total,
+            "page": page,
+            "page_size": page_size,
+            "results": AdminPaymentProofSerializer(slice_qs, many=True).data,
+        })
+
+
+class AdminPaymentProofArchiveView(APIView):
+    """POST /api/admin/payments/proofs/<id>/archive/ — archiver une preuve."""
+    permission_classes = [IsManager]
+
+    def post(self, request, pk):
+        proof = get_object_or_404(PaymentProof, pk=pk)
+        if proof.archived_at:
+            return Response(
+                {"detail": "Cette preuve est deja archivee."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        proof.try_archive()
+        return Response({
+            "detail": "Paiement archive.",
+            "archived_at": proof.archived_at.isoformat() if proof.archived_at else None,
+            "archive_expires_at": proof.archive_expires_at.isoformat() if proof.archive_expires_at else None,
+        })
+
+
+class AdminPaymentProofBulkArchiveView(APIView):
+    """POST /api/admin/payments/proofs/bulk-archive/ — body {"ids": [1,2,3]}."""
+    permission_classes = [IsManager]
+
+    def post(self, request):
+        ids = (request.data or {}).get("ids", [])
+        if not isinstance(ids, list) or not ids:
+            return Response(
+                {"detail": "Aucun ID fourni."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            ids_int = [int(x) for x in ids]
+        except (TypeError, ValueError):
+            return Response(
+                {"detail": "IDs invalides."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        qs = PaymentProof.objects.filter(pk__in=ids_int, archived_at__isnull=True)
+        archived = 0
+        for proof in qs:
+            if proof.try_archive():
+                archived += 1
+
+        return Response({
+            "detail": f"{archived} paiement(s) archive(s).",
+            "archived": archived,
+            "requested": len(ids_int),
+        })
+
+
+class AdminPaymentProofRestoreView(APIView):
+    """POST /api/admin/payments/proofs/<id>/restore/ — restaurer une preuve."""
+    permission_classes = [IsManager]
+
+    def post(self, request, pk):
+        proof = get_object_or_404(PaymentProof, pk=pk)
+        if not proof.archived_at:
+            return Response(
+                {"detail": "Cette preuve n'est pas archivee."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        proof.restore_from_archive()
+        return Response({"detail": "Paiement restaure dans la liste active."})

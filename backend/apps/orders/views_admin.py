@@ -478,21 +478,23 @@ class AdminCustomerDossierView(APIView):
 
 
 class AdminClientsWithOrdersView(APIView):
-    """GET /api/admin/orders/clients-with-orders/?search=... — uniquement les clients ayant au moins 1 commande."""
+    """GET /api/admin/orders/clients-with-orders/?search=...
+    Uniquement les utilisateurs ayant au moins une commande.
+    """
     permission_classes = [IsManager]
 
     def get(self, request):
+        from decimal import Decimal
         from django.contrib.auth import get_user_model
         from django.db.models import Count, Sum, Max, Q
-        from django.db.models.functions import Coalesce
-        User = get_user_model()
 
+        User = get_user_model()
         qs = (
             User.objects
             .filter(orders__isnull=False)
             .annotate(
                 orders_count=Count("orders", distinct=True),
-                total_spent=Coalesce(Sum("orders__total"), 0),
+                total_spent=Sum("orders__total"),
                 last_order_at=Max("orders__created_at"),
             )
             .order_by("-last_order_at", "-id")
@@ -500,21 +502,27 @@ class AdminClientsWithOrdersView(APIView):
 
         search = (request.query_params.get("search") or "").strip()
         if search:
-            qs = qs.filter(
-                Q(email__icontains=search)
-                | Q(first_name__icontains=search)
-                | Q(last_name__icontains=search)
-            )
+            fields = {f.name for f in User._meta.get_fields()}
+            q = Q(email__icontains=search)
+            if "username" in fields:
+                q |= Q(username__icontains=search)
+            if "first_name" in fields:
+                q |= Q(first_name__icontains=search)
+            if "last_name" in fields:
+                q |= Q(last_name__icontains=search)
+            if "phone" in fields:
+                q |= Q(phone__icontains=search)
+            qs = qs.filter(q)
 
         results = []
-        for u in qs[:200]:
+        for u in qs[:300]:
             full = ""
             try:
                 full = (u.get_full_name() or "").strip()
             except Exception:
                 full = ""
             if not full:
-                full = u.email
+                full = getattr(u, "username", "") or u.email
             results.append({
                 "id": u.id,
                 "email": u.email,
@@ -523,7 +531,7 @@ class AdminClientsWithOrdersView(APIView):
                 "date_joined": u.date_joined.isoformat() if getattr(u, "date_joined", None) else None,
                 "is_active": getattr(u, "is_active", True),
                 "orders_count": u.orders_count,
-                "total_spent": str(u.total_spent or "0"),
+                "total_spent": str(u.total_spent or Decimal("0.00")),
                 "last_order_at": u.last_order_at.isoformat() if u.last_order_at else None,
             })
         return Response(results)
