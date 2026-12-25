@@ -12,6 +12,7 @@ export function BecomeSeller() {
     address: '',
     manager_name: '',
     activity_description: '',
+    terms_accepted: true,
   })
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
