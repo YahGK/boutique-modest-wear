@@ -3,146 +3,100 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '../../../lib/api'
 
 interface Shop {
-  shop_id: number | null
-  shop_name: string
-  seller_id: number | null
-  seller_name: string
-  seller_manager: string
-  seller_email: string
-  seller_phone: string
-  address: string
-  phone: string
-  city: string
+  shop_id: number | null; shop_name: string
+  seller_id: number | null; seller_name: string
+  seller_manager: string; seller_email: string; seller_phone: string
+  address: string; phone: string; city: string
 }
 
 interface OrderItem {
-  id: number
-  product: number
-  product_slug: string | null
-  product_name: string
-  product_image: string | null
-  sku: string
-  size: string
-  color: string
-  category: string
-  occasion: string
-  variant_label: string
-  quantity: number
-  unit_price: string
-  line_total: string
-  measurements_snapshot: Record<string, any>
-  measurements_text: string
+  id: number; product: number; product_slug: string | null
+  product_name: string; product_image: string | null
+  sku: string; size: string; color: string; category: string; occasion: string
+  variant_label: string; quantity: number; unit_price: string; line_total: string
+  measurements_snapshot: Record<string, any>; measurements_text: string
 }
 
 interface SubOrder {
-  id: number
-  number: string
-  seller: number | null
-  seller_name: string
+  id: number; number: string; seller: number | null; seller_name: string
   shop: Shop
-  status: string
-  status_display: string
-  subtotal: string
-  discount_total: string
-  shipping_cost: string
-  total: string
-  commission_total: string
-  seller_payout_total: string
+  status: string; status_display: string
+  subtotal: string; discount_total: string; shipping_cost: string; total: string
+  commission_total: string; seller_payout_total: string
   items: OrderItem[]
 }
 
 interface PaymentInfo {
-  id: number
-  method: string
-  method_display: string
-  amount: string
-  note: string
+  id: number; method: string; method_display: string
+  amount: string; note: string
   payment_method_name?: string | null
   payment_method_account_number?: string | null
   payment_method_account_name?: string | null
 }
 
 interface PaymentProof {
-  id: number
-  status: string
-  status_display: string
-  note: string
-  rejection_reason: string
-  file_url: string
-  uploaded_at: string | null
-  verified_at: string | null
-  verified_by_email: string | null
+  id: number; status: string; status_display: string; note: string
+  rejection_reason: string; file_url: string
+  uploaded_at: string | null; verified_at: string | null; verified_by_email: string | null
 }
 
 interface StatusEvent {
-  id: number
-  from_status: string
-  to_status: string
-  note: string
-  changed_by_email: string | null
-  created_at: string | null
+  id: number; from_status: string; to_status: string; note: string
+  changed_by_email: string | null; created_at: string | null
 }
 
 interface OrderDetail {
-  id: number
-  number: string
-  status: string
-  status_display: string
-  currency: string
-  user_email: string | null
-  client_name: string | null
-  client_phone: string | null
-  subtotal: string
-  discount_total: string
-  shipping_cost: string
-  total: string
-  shipping_address_snapshot: Record<string, any> | null
-  internal_note: string
-  suborders: SubOrder[]
-  items: OrderItem[]
-  payment_info: PaymentInfo | null
-  payment_proofs: PaymentProof[]
+  id: number; number: string; status: string; status_display: string; currency: string
+  user_email: string | null; client_name: string | null; client_phone: string | null
+  subtotal: string; discount_total: string; shipping_cost: string; total: string
+  shipping_address_snapshot: Record<string, any> | null; internal_note: string
+  suborders: SubOrder[]; items: OrderItem[]
+  payment_info: PaymentInfo | null; payment_proofs: PaymentProof[]
   status_history: StatusEvent[]
-  created_at: string
-  updated_at: string
-  paid_at: string | null
-  shipped_at: string | null
-  delivered_at: string | null
-  cancelled_at: string | null
+  created_at: string; updated_at: string
+  paid_at: string | null; shipped_at: string | null
+  delivered_at: string | null; cancelled_at: string | null
+  archived_at: string | null; archive_expires_at: string | null; is_archived: boolean
 }
 
-const STATUS_STYLES: Record<string, string> = {
-  en_attente_paiement: 'bg-amber-50 text-amber-800 border-amber-300',
-  preuve_envoyee: 'bg-blue-50 text-blue-800 border-blue-300',
-  paiement_verifie: 'bg-emerald-50 text-emerald-800 border-emerald-300',
-  en_preparation: 'bg-emerald-50 text-emerald-800 border-emerald-300',
-  expediee: 'bg-indigo-50 text-indigo-800 border-indigo-300',
-  livree: 'bg-green-50 text-green-800 border-green-300',
-  annulee: 'bg-red-50 text-red-700 border-red-300',
-  remboursee: 'bg-orange-50 text-orange-800 border-orange-300',
+const ORDER_PILL: Record<string, { bg: string; fg: string; label: string }> = {
+  en_attente_paiement: { bg: '#fff3df', fg: '#a96919', label: 'Attente paiement' },
+  preuve_envoyee:      { bg: '#eaf1f8', fg: '#3e668d', label: 'Preuve à vérifier' },
+  paiement_verifie:    { bg: '#e8f4ec', fg: '#23734d', label: 'Paiement vérifié' },
+  en_preparation:      { bg: '#e8f4ec', fg: '#23734d', label: 'En préparation' },
+  expediee:            { bg: '#eaf1f8', fg: '#3e668d', label: 'Expédiée' },
+  livree:              { bg: '#e8f4ec', fg: '#23734d', label: 'Livrée' },
+  annulee:             { bg: '#faeaea', fg: '#a74646', label: 'Annulée' },
+  remboursee:          { bg: '#fff3df', fg: '#a96919', label: 'Remboursée' },
+}
+
+const PROOF_PILL: Record<string, { bg: string; fg: string; label: string }> = {
+  en_attente: { bg: '#fff3df', fg: '#a96919', label: 'En attente' },
+  accepte:    { bg: '#e8f4ec', fg: '#23734d', label: 'Acceptée' },
+  refuse:     { bg: '#faeaea', fg: '#a74646', label: 'Refusée' },
+}
+
+const SUB_PILL: Record<string, { bg: string; fg: string }> = {
+  en_attente:     { bg: '#fff3df', fg: '#a96919' },
+  en_preparation: { bg: '#e8f4ec', fg: '#23734d' },
+  expediee:       { bg: '#eaf1f8', fg: '#3e668d' },
+  livree:         { bg: '#e8f4ec', fg: '#23734d' },
+  annulee:        { bg: '#faeaea', fg: '#a74646' },
+  remboursee:     { bg: '#fff3df', fg: '#a96919' },
 }
 
 const NEXT_ACTION: Record<string, { label: string; next: string } | null> = {
   en_attente_paiement: null,
-  preuve_envoyee: null,
-  paiement_verifie: { label: 'Passer en préparation', next: 'en_preparation' },
-  en_preparation: { label: 'Marquer expédiée', next: 'expediee' },
-  expediee: { label: 'Marquer livrée', next: 'livree' },
-  livree: null,
-  annulee: null,
-  remboursee: null,
+  preuve_envoyee:      null,
+  paiement_verifie:    { label: 'Passer en préparation', next: 'en_preparation' },
+  en_preparation:      { label: 'Marquer expédiée', next: 'expediee' },
+  expediee:            { label: 'Marquer livrée', next: 'livree' },
+  livree:              null,
+  annulee:             null,
+  remboursee:          null,
 }
 
-const MEASUREMENT_LABELS: Record<string, string> = {
-  height_cm: 'Hauteur',
-  chest_cm: 'Tour de poitrine',
-  waist_cm: 'Tour de taille',
-  hips_cm: 'Tour de hanches',
-  shoulder_width_cm: 'Épaules',
-  sleeve_length_cm: 'Longueur manche',
-  child_age: 'Âge enfant',
-  child_height_cm: 'Taille enfant',
-}
+const REFUSE_PRESETS = ['Preuve illisible ou floue', 'Montant incorrect', 'Référence introuvable', 'Justificatif non conforme']
 
 function fmtFDJ(v: string | number | null | undefined): string {
   if (v === undefined || v === null || v === '') return '—'
@@ -153,272 +107,72 @@ function fmtFDJ(v: string | number | null | undefined): string {
 
 function fmtDateTime(iso: string | null | undefined): string {
   if (!iso) return '—'
-  const d = new Date(iso)
-  if (isNaN(d.getTime())) return '—'
-  return d.toLocaleString('fr-FR', {
-    day: '2-digit', month: '2-digit', year: 'numeric',
-    hour: '2-digit', minute: '2-digit',
-  })
+  const d = new Date(iso); if (isNaN(d.getTime())) return '—'
+  return d.toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
-function hasMeasurements(snapshot: Record<string, any> | null | undefined): boolean {
-  if (!snapshot) return false
-  if (snapshot.mode === 'standard') return false
-  return Object.keys(snapshot).some(k => !['mode', 'profile_name'].includes(k) && snapshot[k] != null && snapshot[k] !== '')
+function fmtLongDate(iso: string | null | undefined): string {
+  if (!iso) return '—'
+  const d = new Date(iso); if (isNaN(d.getTime())) return '—'
+  return d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' })
 }
 
-function renderMeasurements(snapshot: Record<string, any>, text: string): string[] {
-  if (text) return [text]
-  const out: string[] = []
-  for (const [k, v] of Object.entries(snapshot)) {
-    if (['mode', 'profile_name', 'is_child'].includes(k)) continue
-    if (v == null || v === '') continue
-    const label = MEASUREMENT_LABELS[k] || k
-    out.push(`${label} : ${v}${typeof v === 'number' ? ' cm' : ''}`)
-  }
-  return out
+function isStandardMeasures(text: string | null | undefined): boolean {
+  if (!text) return true
+  const t = text.trim().toLowerCase()
+  return !t || t === 'standard' || t.includes('taille standard')
 }
 
-// ─── Sous-composants ────────────────────────────────────
-
-function StatusBadge({ status, label }: { status: string; label: string }) {
-  const cls = STATUS_STYLES[status] || 'bg-surface-alt text-ink border-line'
+function Pill({ bg, fg, label }: { bg: string; fg: string; label: string }) {
   return (
-    <span className={`inline-block px-2 py-0.5 text-[10px] font-bold uppercase tracking-[.1em] border ${cls}`}>
+    <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-[10px] font-bold uppercase tracking-[.05em] whitespace-nowrap" style={{ backgroundColor: bg, color: fg }}>
+      <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: fg }} />
       {label}
     </span>
   )
 }
 
-function SectionTitle({ num, title, sub }: { num?: string; title: string; sub?: string }) {
-  return (
-    <div className="flex items-start gap-3 pb-3 border-b border-line mb-4">
-      {num && (
-        <span className="w-7 h-7 border border-accent text-accent-dark grid place-items-center text-[10px] font-bold flex-shrink-0">
-          {num}
-        </span>
-      )}
-      <div>
-        <h3 className="font-display text-[17px] leading-tight">{title}</h3>
-        {sub && <p className="text-[11px] text-muted mt-1">{sub}</p>}
-      </div>
-    </div>
-  )
-}
-
-function ShopCard({ sub, defaultOpen }: { sub: SubOrder; defaultOpen?: boolean }) {
-  const [open, setOpen] = useState(!!defaultOpen)
-  const shop = sub.shop
-  const itemCount = sub.items.reduce((s, it) => s + it.quantity, 0)
-
-  return (
-    <div className="border border-line bg-surface">
-      {/* Header boutique */}
-      <div className="p-4 border-b border-line">
-        <div className="flex items-start justify-between gap-3 mb-2">
-          <div className="min-w-0">
-            <div className="text-[10px] font-bold tracking-[.18em] uppercase text-accent-dark mb-1">
-              Boutique {shop.shop_id ? `#${shop.shop_id}` : ''}
-            </div>
-            <h4 className="font-display text-[18px] leading-tight truncate">{shop.shop_name}</h4>
-            <div className="text-[11px] text-muted mt-1">
-              {shop.seller_name}
-              {shop.seller_manager && ` · ${shop.seller_manager}`}
-            </div>
-          </div>
-          <StatusBadge status={sub.status} label={sub.status_display} />
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 text-[11px]">
-          <div>
-            <span className="text-muted">Adresse :</span>{' '}
-            <span className="text-ink">
-              {shop.address || shop.city || 'Adresse non renseignée'}
-            </span>
-          </div>
-          <div>
-            <span className="text-muted">Téléphone :</span>{' '}
-            <span className="text-ink">
-              {shop.phone || shop.seller_phone || '—'}
-            </span>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-3 gap-3 mt-3 pt-3 border-t border-line text-[11px]">
-          <div>
-            <div className="text-muted mb-0.5">Produits</div>
-            <div className="font-bold">{itemCount} unité{itemCount > 1 ? 's' : ''}</div>
-          </div>
-          <div>
-            <div className="text-muted mb-0.5">Sous-total</div>
-            <div className="font-bold">{fmtFDJ(sub.subtotal)}</div>
-          </div>
-          <div>
-            <div className="text-muted mb-0.5">Commission</div>
-            <div className="font-bold text-accent-dark">{fmtFDJ(sub.commission_total)}</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Toggle produits */}
-      <button
-        type="button"
-        onClick={() => setOpen(o => !o)}
-        className="w-full text-left px-4 py-2.5 text-[11px] font-bold uppercase tracking-[.14em] bg-surface-alt hover:bg-paper-warm transition-colors flex items-center justify-between"
-      >
-        <span>Voir les produits de cette boutique ({sub.items.length})</span>
-        <span>{open ? '−' : '+'}</span>
-      </button>
-
-      {open && (
-        <div className="border-t border-line">
-          {sub.items.map(it => (
-            <ProductRow key={it.id} item={it} />
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function ProductRow({ item }: { item: OrderItem }) {
-  const showMeasures = hasMeasurements(item.measurements_snapshot)
-  const measureLines = showMeasures
-    ? renderMeasurements(item.measurements_snapshot, item.measurements_text)
-    : []
-
-  return (
-    <div className="p-4 border-b border-line last:border-b-0">
-      <div className="flex gap-3">
-        {item.product_image ? (
-          <img
-            src={item.product_image}
-            alt=""
-            className="w-[64px] h-[80px] object-cover border border-line bg-accent-soft flex-shrink-0"
-          />
-        ) : (
-          <div className="w-[64px] h-[80px] border border-dashed border-line bg-surface-alt grid place-items-center text-[9px] text-muted flex-shrink-0">
-            —
-          </div>
-        )}
-        <div className="flex-1 min-w-0">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <div className="font-display text-[15px] leading-tight truncate">{item.product_name}</div>
-              {item.sku && (
-                <div className="text-[10px] text-muted font-mono mt-0.5">{item.sku}</div>
-              )}
-            </div>
-            <div className="text-[11px] font-bold text-ink whitespace-nowrap">
-              {fmtFDJ(item.line_total)}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2 text-[11px]">
-            {item.size && (
-              <div>
-                <span className="text-muted">Taille :</span>{' '}
-                <span className="font-medium">{item.size}</span>
-              </div>
-            )}
-            {item.color && (
-              <div>
-                <span className="text-muted">Couleur :</span>{' '}
-                <span className="font-medium">{item.color}</span>
-              </div>
-            )}
-            <div>
-              <span className="text-muted">Qté :</span>{' '}
-              <span className="font-bold">{item.quantity}</span>
-            </div>
-            <div>
-              <span className="text-muted">P.U. :</span>{' '}
-              <span className="font-medium">{fmtFDJ(item.unit_price)}</span>
-            </div>
-          </div>
-
-          {item.variant_label && !item.size && !item.color && (
-            <div className="text-[11px] text-muted mt-1">Variante : {item.variant_label}</div>
-          )}
-
-          {/* Mesures */}
-          {showMeasures && measureLines.length > 0 && (
-            <div className="mt-3 p-3 border border-accent bg-accent-soft">
-              <div className="text-[10px] font-bold tracking-[.18em] uppercase text-accent-dark mb-1.5">
-                Mesures personnalisées (figées)
-              </div>
-              <div className="text-[11px] text-ink space-y-0.5">
-                {measureLines.map((line, i) => (
-                  <div key={i}>{line}</div>
-                ))}
-              </div>
-            </div>
-          )}
-          {!showMeasures && (
-            <div className="text-[10px] text-muted mt-2 italic">
-              Taille standard — aucune mesure personnalisée
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// ─── Timeline ───────────────────────────────────────────
-
-function Timeline({ order }: { order: OrderDetail }) {
-  const events: Array<{ label: string; date: string | null; note?: string; who?: string | null }> = []
-
-  events.push({ label: 'Commande créée', date: order.created_at })
-
-  const historyMap: Record<string, string> = {
+function buildTimeline(order: OrderDetail): Array<{ label: string; date: string | null; note?: string; who?: string | null; done: boolean }> {
+  const events: Array<{ label: string; date: string | null; note?: string; who?: string | null; done: boolean }> = []
+  events.push({ label: 'Commande créée', date: order.created_at, done: true })
+  const labels: Record<string, string> = {
     preuve_envoyee: 'Preuve de paiement envoyée',
     paiement_verifie: 'Paiement vérifié',
-    en_preparation: 'Commande en préparation',
+    en_preparation: 'Préparation des produits',
     expediee: 'Commande expédiée',
-    livree: 'Commande livrée',
+    livree: 'Livraison au client',
     annulee: 'Commande annulée',
     remboursee: 'Commande remboursée',
   }
-
-  for (const h of order.status_history || []) {
-    if (h.from_status === 'en_attente_paiement' && h.to_status === 'preuve_envoyee') {
-      // already added by history
-    }
+  const history = [...(order.status_history || [])].sort((a, b) =>
+    new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime()
+  )
+  for (const h of history) {
+    if (h.from_status === 'en_attente_paiement' && h.to_status === 'preuve_envoyee') continue
     events.push({
-      label: historyMap[h.to_status] || `Statut → ${h.to_status}`,
+      label: labels[h.to_status] || `Statut → ${h.to_status}`,
       date: h.created_at,
       note: h.note || undefined,
       who: h.changed_by_email,
+      done: true,
     })
   }
-
-  events.sort((a, b) => {
-    const da = a.date ? new Date(a.date).getTime() : 0
-    const db = b.date ? new Date(b.date).getTime() : 0
-    return da - db
-  })
-
-  return (
-    <div className="relative pl-6">
-      <div className="absolute left-2 top-1 bottom-1 w-px bg-line" />
-      {events.map((ev, i) => (
-        <div key={i} className="relative pb-4 last:pb-0">
-          <div className="absolute left-[-14px] top-1 w-3 h-3 rounded-full bg-accent border-2 border-paper" />
-          <div className="text-[12px] font-bold text-ink">{ev.label}</div>
-          <div className="text-[10px] text-muted">
-            {fmtDateTime(ev.date)}
-            {ev.who && <> · par {ev.who}</>}
-          </div>
-          {ev.note && <div className="text-[11px] text-muted mt-0.5">{ev.note}</div>}
-        </div>
-      ))}
-    </div>
-  )
+  // Future steps (pending)
+  if (order.status !== 'livree' && order.status !== 'annulee' && order.status !== 'remboursee') {
+    if (order.status === 'en_attente_paiement' || order.status === 'preuve_envoyee') {
+      events.push({ label: 'Paiement vérifié', date: null, done: false })
+    }
+    if (order.status === 'paiement_verifie' || order.status === 'preuve_envoyee' || order.status === 'en_attente_paiement') {
+      events.push({ label: 'Préparation des produits', date: null, done: false })
+    }
+    if (order.status !== 'expediee') {
+      events.push({ label: 'Remise au client', date: null, done: false })
+    } else {
+      events.push({ label: 'Remise au client', date: null, done: false })
+    }
+  }
+  return events
 }
-
-// ─── Drawer principal ───────────────────────────────────
 
 export function OrderDetailDrawer({
   orderId, onClose, onRefreshList,
@@ -435,10 +189,7 @@ export function OrderDetailDrawer({
 
   const { data: order, isLoading, isError, error } = useQuery<OrderDetail>({
     queryKey: ['admin-order-detail', orderId],
-    queryFn: async () => {
-      const { data } = await api.get(`/admin/orders/${orderId}/`)
-      return data
-    },
+    queryFn: async () => (await api.get(`/admin/orders/${orderId}/`)).data,
     enabled: orderId !== null,
   })
 
@@ -446,6 +197,7 @@ export function OrderDetailDrawer({
     qc.invalidateQueries({ queryKey: ['admin-order-detail', orderId] })
     qc.invalidateQueries({ queryKey: ['admin-orders-list'] })
     qc.invalidateQueries({ queryKey: ['admin-orders-stats'] })
+    qc.invalidateQueries({ queryKey: ['admin-customer-dossier'] })
     onRefreshList()
   }
 
@@ -454,32 +206,31 @@ export function OrderDetailDrawer({
     window.setTimeout(() => setToast(null), 3500)
   }
 
+  const openProof = async (url: string) => {
+    try {
+      const res = await api.get(url, { responseType: 'blob' })
+      window.open(URL.createObjectURL(res.data), '_blank')
+    } catch { showToast('error', 'Impossible de charger le fichier.') }
+  }
+
   const statusMutation = useMutation({
     mutationFn: async ({ status, note }: { status: string; note: string }) => {
       await api.patch(`/admin/orders/${orderId}/status/`, { status, note })
     },
     onSuccess: () => {
       showToast('success', 'Statut mis à jour.')
-      refresh()
-      setConfirmAction(null)
+      refresh(); setConfirmAction(null)
     },
-    onError: (e: any) => {
-      showToast('error', e?.response?.data?.detail || 'Erreur lors du changement de statut.')
-    },
+    onError: (e: any) => showToast('error', e?.response?.data?.detail || 'Erreur lors du changement de statut.'),
   })
 
   const acceptMutation = useMutation({
-    mutationFn: async (proofId: number) => {
-      await api.post(`/admin/payments/proofs/${proofId}/accept/`)
-    },
+    mutationFn: async (proofId: number) => { await api.post(`/admin/payments/proofs/${proofId}/accept/`) },
     onSuccess: () => {
       showToast('success', 'Paiement accepté. Commissions générées.')
-      refresh()
-      setConfirmAction(null)
+      refresh(); setConfirmAction(null)
     },
-    onError: (e: any) => {
-      showToast('error', e?.response?.data?.detail || 'Erreur lors de l\'acceptation.')
-    },
+    onError: (e: any) => showToast('error', e?.response?.data?.detail || "Erreur lors de l'acceptation."),
   })
 
   const refuseMutation = useMutation({
@@ -487,43 +238,43 @@ export function OrderDetailDrawer({
       await api.post(`/admin/payments/proofs/${proofId}/refuse/`, { reason })
     },
     onSuccess: () => {
-      showToast('success', 'Preuve refusée. Articles remis dans le panier.')
-      refresh()
-      setConfirmAction(null)
-      setRefuseReason('')
+      showToast('success', 'Preuve refusée. La commande repasse en attente de paiement.')
+      refresh(); setConfirmAction(null); setRefuseReason('')
     },
-    onError: (e: any) => {
-      showToast('error', e?.response?.data?.detail || 'Erreur lors du refus.')
-    },
+    onError: (e: any) => showToast('error', e?.response?.data?.detail || 'Erreur lors du refus.'),
   })
 
   if (orderId === null) return null
 
-  // Drawer overlay
+  const proofPending = order?.payment_proofs?.length && order.payment_proofs[0].status === 'en_attente'
+  const nextAction = order ? NEXT_ACTION[order.status] : null
+  const canCancel = order && !['livree', 'annulee', 'remboursee'].includes(order.status)
+  const hasActions = Boolean(proofPending || nextAction || canCancel)
+  const itemCount = order?.suborders?.reduce((s, sub) => s + sub.items.reduce((s2, it) => s2 + it.quantity, 0), 0) || 0
+
   return (
     <>
       {toast && (
         <div
-          className={`fixed top-4 right-4 z-[400] px-4 py-3 text-[13px] shadow-lg border max-w-[420px] ${
-            toast.type === 'success'
-              ? 'bg-green-50 border-green-300 text-green-800'
-              : 'bg-red-50 border-red-300 text-red-800'
-          }`}
+          className="fixed top-4 right-4 z-[500] px-4 py-3 text-[13px] shadow-lg border rounded-lg max-w-[420px]"
+          style={{
+            backgroundColor: toast.type === 'success' ? '#e8f4ec' : '#faeaea',
+            borderColor: toast.type === 'success' ? '#23734d' : '#a74646',
+            color: toast.type === 'success' ? '#23734d' : '#a74646',
+          }}
         >
           {toast.message}
         </div>
       )}
 
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 z-[300] bg-black/50"
-        onClick={() => { if (!confirmAction) onClose() }}
-      />
+      <div className="fixed inset-0 z-[300] bg-black/50" onClick={() => { if (!confirmAction) onClose() }} />
 
-      {/* Drawer */}
-      <aside className="fixed right-0 top-0 bottom-0 z-[310] bg-paper w-full max-w-[820px] overflow-y-auto shadow-2xl">
+      <aside
+        className="fixed right-0 top-0 bottom-0 z-[310] flex flex-col"
+        style={{ width: 'min(760px, 94vw)', background: '#f8f9f6', boxShadow: '-20px 0 60px rgba(0,0,0,.18)' }}
+      >
         {isLoading ? (
-          <div className="p-10 text-center text-muted">Chargement…</div>
+          <div className="p-10 text-center text-muted text-[13px]">Chargement…</div>
         ) : isError || !order ? (
           <div className="p-10 text-center">
             <div className="text-red-700 text-[13px] mb-1">Impossible de charger la commande.</div>
@@ -534,240 +285,327 @@ export function OrderDetailDrawer({
           </div>
         ) : (
           <>
-            {/* Header sticky */}
-            <div className="sticky top-0 z-10 bg-paper border-b border-line px-6 py-4 flex items-start justify-between gap-4">
-              <div>
-                <div className="text-[10px] font-bold tracking-[.22em] uppercase text-accent-dark mb-1">
-                  Commande
+            {/* Header */}
+            <div style={{ background: 'white', borderBottom: '1px solid #e8e9e3', padding: '20px 25px 17px', display: 'flex', justifyContent: 'space-between', gap: 15, alignItems: 'flex-start', flexShrink: 0 }}>
+              <div className="min-w-0">
+                <div style={{ fontSize: 9, letterSpacing: '1.7px', color: '#b9985d', fontWeight: 700 }}>DÉTAIL DE LA COMMANDE</div>
+                <div className="font-display" style={{ fontSize: 21, fontWeight: 600, marginTop: 5, color: '#20251f' }}>{order.number}</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 9, fontSize: 10, color: '#778078', flexWrap: 'wrap' }}>
+                  {(() => {
+                    const cfg = ORDER_PILL[order.status] || { bg: '#eff0ed', fg: '#657067', label: order.status_display }
+                    return <Pill bg={cfg.bg} fg={cfg.fg} label={cfg.label} />
+                  })()}
+                  <span>{fmtLongDate(order.created_at)}</span>
                 </div>
-                <h2 className="font-display text-[22px] leading-tight font-mono">{order.number}</h2>
-                <div className="flex flex-wrap items-center gap-2 mt-2">
-                  <StatusBadge status={order.status} label={order.status_display} />
-                  <span className="text-[11px] text-muted">· {fmtDateTime(order.created_at)}</span>
-                </div>
+                {order.is_archived && (
+                  <div style={{ marginTop: 10, padding: '7px 11px', background: '#f6f0e4', borderLeft: '3px solid #b9985d', fontSize: 10, color: '#6e5b3c' }}>
+                    Archivée le {fmtDateTime(order.archived_at)} · Expire le {fmtDateTime(order.archive_expires_at)}
+                  </div>
+                )}
               </div>
               <button
-                type="button"
                 onClick={onClose}
-                className="text-muted hover:text-ink text-[24px] leading-none"
+                className="flex-shrink-0"
+                style={{ width: 34, height: 34, border: '1px solid #e8e9e3', background: 'white', borderRadius: '50%', fontSize: 18, color: '#667168', cursor: 'pointer' }}
                 aria-label="Fermer"
-              >
-                ×
-              </button>
+              >×</button>
             </div>
 
-            <div className="p-6 space-y-6">
-              {/* SECTION 1 — Infos générales */}
-              <section className="border border-line bg-surface p-5">
-                <SectionTitle num="01" title="Informations générales" sub="Client, livraison, paiement" />
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-[12px]">
-                  <div>
-                    <div className="text-[10px] uppercase tracking-[.16em] text-muted mb-1">Client</div>
-                    <div className="font-bold text-ink">{order.client_name || '—'}</div>
-                    <div className="text-muted text-[11px] mt-0.5">{order.user_email || '—'}</div>
-                    {order.client_phone && (
-                      <div className="text-muted text-[11px] mt-0.5">{order.client_phone}</div>
-                    )}
-                  </div>
-
-                  <div>
-                    <div className="text-[10px] uppercase tracking-[.16em] text-muted mb-1">Adresse de livraison</div>
-                    {order.shipping_address_snapshot ? (
-                      <div className="text-[11px] text-ink leading-relaxed">
-                        {order.shipping_address_snapshot.full_name}<br />
-                        {order.shipping_address_snapshot.line1}
-                        {order.shipping_address_snapshot.line2 && <><br />{order.shipping_address_snapshot.line2}</>}
-                        <br />
-                        {order.shipping_address_snapshot.postal_code} {order.shipping_address_snapshot.city}
-                        <br />
-                        {order.shipping_address_snapshot.country}
-                      </div>
-                    ) : <div className="text-muted text-[11px]">—</div>}
+            {/* Body */}
+            <div className="flex-1 overflow-auto" style={{ padding: '20px 25px 30px' }}>
+              {/* SECTION 01 — Infos générales */}
+              <section style={{ background: 'white', border: '1px solid #e8e9e3', borderRadius: 7, marginBottom: 14 }}>
+                <div style={{ padding: '14px 17px', borderBottom: '1px solid #e8e9e3', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div className="font-display" style={{ fontSize: 16, fontWeight: 600, color: '#20251f' }}>
+                    <span style={{ fontSize: 9, color: '#b9985d', letterSpacing: '1px', fontWeight: 700, marginRight: 8 }}>01</span>
+                    Informations générales
                   </div>
                 </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5 pt-4 border-t border-line text-[11px]">
-                  <div>
-                    <div className="text-[10px] uppercase tracking-[.14em] text-muted mb-1">Montant total</div>
-                    <div className="font-bold text-[15px]">{fmtFDJ(order.total)}</div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] uppercase tracking-[.14em] text-muted mb-1">Livraison</div>
-                    <div className="font-medium">{fmtFDJ(order.shipping_cost)}</div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] uppercase tracking-[.14em] text-muted mb-1">Mode paiement</div>
-                    <div className="font-medium">{order.payment_info?.payment_method_name || order.payment_info?.method_display || '—'}</div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] uppercase tracking-[.14em] text-muted mb-1">Preuve</div>
-                    <div className="font-medium">
-                      {order.payment_proofs.length > 0 ? (
-                        <StatusBadge
-                          status={order.payment_proofs[0].status}
-                          label={order.payment_proofs[0].status_display}
-                        />
+                <div style={{ padding: '16px 17px' }}>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-4">
+                    <div>
+                      <div style={{ fontSize: 8, letterSpacing: '1.2px', color: '#929990', textTransform: 'uppercase', marginBottom: 5 }}>Client</div>
+                      <div style={{ fontSize: 11, fontWeight: 600, color: '#20251f' }}>{order.client_name || '—'}</div>
+                      <div style={{ fontSize: 11, color: '#667168', marginTop: 2 }}>{order.user_email || '—'}</div>
+                      {order.client_phone && <div style={{ fontSize: 11, color: '#667168' }}>{order.client_phone}</div>}
+                    </div>
+                    <div>
+                      <div style={{ fontSize: 8, letterSpacing: '1.2px', color: '#929990', textTransform: 'uppercase', marginBottom: 5 }}>Adresse de livraison</div>
+                      {order.shipping_address_snapshot && Object.keys(order.shipping_address_snapshot).length > 0 ? (
+                        <div style={{ fontSize: 11, fontWeight: 600, color: '#20251f', lineHeight: 1.55 }}>
+                          {order.shipping_address_snapshot.full_name}<br />
+                          {order.shipping_address_snapshot.line1}
+                          {order.shipping_address_snapshot.line2 && <><br />{order.shipping_address_snapshot.line2}</>}
+                          <br />
+                          {order.shipping_address_snapshot.postal_code} {order.shipping_address_snapshot.city}
+                          <br />
+                          {order.shipping_address_snapshot.country}
+                        </div>
                       ) : (
-                        <span className="text-muted">Aucune</span>
+                        <div style={{ fontSize: 11, color: '#929990' }}>Adresse non renseignée</div>
+                      )}
+                    </div>
+                    <div>
+                      <div style={{ fontSize: 8, letterSpacing: '1.2px', color: '#929990', textTransform: 'uppercase', marginBottom: 5 }}>Mode de paiement</div>
+                      <div style={{ fontSize: 11, fontWeight: 600, color: '#20251f' }}>
+                        {order.payment_info?.payment_method_name || order.payment_info?.method_display || '—'}
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: 8, letterSpacing: '1.2px', color: '#929990', textTransform: 'uppercase', marginBottom: 5 }}>Preuve de paiement</div>
+                      {order.payment_proofs.length > 0 ? (
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {(() => {
+                            const p = order.payment_proofs[0]
+                            const cfg = PROOF_PILL[p.status] || { bg: '#eff0ed', fg: '#657067', label: p.status_display }
+                            return <Pill bg={cfg.bg} fg={cfg.fg} label={cfg.label} />
+                          })()}
+                          <button
+                            onClick={() => openProof(order.payment_proofs[0].file_url)}
+                            style={{ border: 0, background: 'transparent', color: '#183d30', fontSize: 10, fontWeight: 700, textDecoration: 'underline', cursor: 'pointer' }}
+                          >Voir →</button>
+                        </div>
+                      ) : (
+                        <div style={{ fontSize: 11, color: '#929990' }}>Aucune preuve</div>
                       )}
                     </div>
                   </div>
+
+                  {/* Amount row */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2" style={{ borderTop: '1px solid #e8e9e3', marginTop: 15, paddingTop: 14 }}>
+                    <div>
+                      <div style={{ fontSize: 9, color: '#778078' }}>Montant total</div>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: '#20251f', marginTop: 5 }}>{fmtFDJ(order.total)}</div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: 9, color: '#778078' }}>Livraison</div>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: '#20251f', marginTop: 5 }}>{fmtFDJ(order.shipping_cost)}</div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: 9, color: '#778078' }}>Produits</div>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: '#20251f', marginTop: 5 }}>{itemCount} article{itemCount > 1 ? 's' : ''}</div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: 9, color: '#778078' }}>Boutiques</div>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: '#20251f', marginTop: 5 }}>{order.suborders.length} partenaire{order.suborders.length > 1 ? 's' : ''}</div>
+                    </div>
+                  </div>
                 </div>
               </section>
 
-              {/* SECTION 2 — Points de collecte */}
-              <section>
-                <SectionTitle
-                  num="02"
-                  title="Points de collecte — Boutiques partenaires"
-                  sub={`${order.suborders.length} boutique${order.suborders.length > 1 ? 's' : ''} concernée${order.suborders.length > 1 ? 's' : ''}`}
-                />
-                {order.suborders.length === 0 ? (
-                  <div className="border border-dashed border-line p-6 text-center text-muted text-[12px]">
-                    Aucune boutique associée à cette commande.
+              {/* SECTION 02 — Points de collecte */}
+              <section style={{ background: 'white', border: '1px solid #e8e9e3', borderRadius: 7, marginBottom: 14 }}>
+                <div style={{ padding: '14px 17px', borderBottom: '1px solid #e8e9e3', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div className="font-display" style={{ fontSize: 16, fontWeight: 600, color: '#20251f' }}>
+                    <span style={{ fontSize: 9, color: '#b9985d', letterSpacing: '1px', fontWeight: 700, marginRight: 8 }}>02</span>
+                    Points de collecte — Boutiques partenaires
                   </div>
-                ) : (
-                  <div className="space-y-3">
-                    {order.suborders.map(sub => (
-                      <ShopCard key={sub.id} sub={sub} defaultOpen={order.suborders.length === 1} />
+                  <Pill bg="#fff3df" fg="#a96919" label={`${order.suborders.length} boutique${order.suborders.length > 1 ? 's' : ''}`} />
+                </div>
+                <div style={{ padding: '16px 17px' }}>
+                  {order.suborders.length === 0 ? (
+                    <div style={{ padding: 24, textAlign: 'center', color: '#929990', fontSize: 11 }}>
+                      Aucune boutique associée à cette commande.
+                    </div>
+                  ) : (
+                    order.suborders.map((sub, idx) => {
+                      const subPill = SUB_PILL[sub.status] || { bg: '#eff0ed', fg: '#657067' }
+                      const shop = sub.shop
+                      const units = sub.items.reduce((s, it) => s + it.quantity, 0)
+                      return (
+                        <article key={sub.id} style={{ border: '1px solid #e8e9e3', borderRadius: 6, marginBottom: idx === order.suborders.length - 1 ? 0 : 10, overflow: 'hidden' }}>
+                          {/* Store head */}
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '13px 14px', background: '#fcfcfa', gap: 10 }}>
+                            <div className="min-w-0">
+                              <div style={{ fontSize: 8, letterSpacing: '1.2px', color: '#b9985d', fontWeight: 700 }}>
+                                BOUTIQUE N°{String(idx + 1).padStart(2, '0')}
+                              </div>
+                              <div className="font-display" style={{ fontSize: 16, fontWeight: 600, marginTop: 3, color: '#20251f' }}>
+                                {shop.shop_name}
+                              </div>
+                              <div style={{ fontSize: 9, color: '#778078', marginTop: 4 }}>
+                                Adresse : {shop.address || shop.city || 'Non renseignée'}
+                                {shop.phone || shop.seller_phone ? ` · Téléphone : ${shop.phone || shop.seller_phone}` : ''}
+                              </div>
+                              {shop.seller_name && shop.seller_name !== shop.shop_name && (
+                                <div style={{ fontSize: 9, color: '#778078', marginTop: 2 }}>
+                                  Vendeur : {shop.seller_name}
+                                </div>
+                              )}
+                            </div>
+                            <Pill bg={subPill.bg} fg={subPill.fg} label={sub.status_display} />
+                          </div>
+
+                          {/* Store body */}
+                          <div style={{ padding: '12px 14px' }}>
+                            {/* Summary */}
+                            <div className="flex flex-wrap" style={{ gap: '6px 22px', fontSize: 9, color: '#778078', marginBottom: 11 }}>
+                              <span>Produits <strong style={{ color: '#20251f', marginLeft: 4 }}>{units} unité{units > 1 ? 's' : ''}</strong></span>
+                              <span>Sous-total <strong style={{ color: '#20251f', marginLeft: 4 }}>{fmtFDJ(sub.subtotal)}</strong></span>
+                              <span>Commission <strong style={{ color: '#20251f', marginLeft: 4 }}>{fmtFDJ(sub.commission_total)}</strong></span>
+                            </div>
+
+                            {/* Product rows */}
+                            {sub.items.map((it, i) => {
+                              const showMeasures = !isStandardMeasures(it.measurements_text)
+                              return (
+                                <div
+                                  key={it.id}
+                                  className="grid items-center"
+                                  style={{
+                                    gridTemplateColumns: '42px 1fr auto',
+                                    gap: 10,
+                                    padding: '9px 0',
+                                    borderTop: i === 0 ? '1px solid #f0f1ed' : '1px solid #f0f1ed',
+                                  }}
+                                >
+                                  {it.product_image ? (
+                                    <img src={it.product_image} alt="" style={{ width: 42, height: 49, objectFit: 'cover', background: '#eee', borderRadius: 4 }} />
+                                  ) : (
+                                    <div style={{ width: 42, height: 49, background: '#f5f5f2', border: '1px dashed #e8e9e3', borderRadius: 4, display: 'grid', placeItems: 'center', fontSize: 10, color: '#929990' }}>—</div>
+                                  )}
+                                  <div className="min-w-0">
+                                    <div style={{ fontSize: 10, fontWeight: 700, color: '#20251f' }}>{it.product_name}</div>
+                                    <div style={{ fontSize: 9, color: '#778078', marginTop: 4, lineHeight: 1.5 }}>
+                                      {[it.color, it.size ? `Taille ${it.size}` : (it.variant_label || 'Standard'), `Quantité ${it.quantity}`].filter(Boolean).join(' · ')}
+                                    </div>
+                                    {showMeasures && (
+                                      <div style={{ fontSize: 9, color: '#6e5b3c', background: '#f6f0e4', border: '1px solid #e8e0c8', borderRadius: 3, padding: '2px 6px', marginTop: 4, display: 'inline-block' }}>
+                                        Mesures : {it.measurements_text}
+                                      </div>
+                                    )}
+                                  </div>
+                                  <div style={{ fontSize: 10, fontWeight: 700, color: '#20251f', whiteSpace: 'nowrap' }}>
+                                    {fmtFDJ(it.line_total)}
+                                  </div>
+                                </div>
+                              )
+                            })}
+
+                            {/* Store actions */}
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid #f0f1ed', paddingTop: 11, marginTop: 5, gap: 10 }}>
+                              <span style={{ fontSize: 9, color: '#778078' }}>
+                                {sub.status === 'livree' ? 'Livraison : confirmée' :
+                                 sub.status === 'expediee' ? 'Livraison : en cours' :
+                                 sub.status === 'en_preparation' ? 'Livraison : en préparation' :
+                                 'Livraison : à confirmer'}
+                              </span>
+                              <button
+                                onClick={() => document.getElementById('delivery-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                                style={{ border: 0, background: 'transparent', color: '#183d30', fontSize: 9, fontWeight: 700, letterSpacing: '.6px', padding: '5px 0', cursor: 'pointer', textTransform: 'uppercase' }}
+                              >
+                                Voir le suivi de livraison ↗
+                              </button>
+                            </div>
+                          </div>
+                        </article>
+                      )
+                    })
+                  )}
+                </div>
+              </section>
+
+              {/* SECTION 03 — Suivi de livraison */}
+              <section id="delivery-section" style={{ background: 'white', border: '1px solid #e8e9e3', borderRadius: 7, marginBottom: 14 }}>
+                <div style={{ padding: '14px 17px', borderBottom: '1px solid #e8e9e3', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div className="font-display" style={{ fontSize: 16, fontWeight: 600, color: '#20251f' }}>
+                    <span style={{ fontSize: 9, color: '#b9985d', letterSpacing: '1px', fontWeight: 700, marginRight: 8 }}>03</span>
+                    Suivi de livraison
+                  </div>
+                  {(() => {
+                    if (order.status === 'livree') return <Pill bg="#e8f4ec" fg="#23734d" label="Livrée" />
+                    if (order.status === 'annulee') return <Pill bg="#faeaea" fg="#a74646" label="Annulée" />
+                    if (order.status === 'remboursee') return <Pill bg="#fff3df" fg="#a96919" label="Remboursée" />
+                    return <Pill bg="#fff3df" fg="#a96919" label="Non livrée" />
+                  })()}
+                </div>
+                <div style={{ padding: '16px 17px' }}>
+                  {order.paid_at && order.status !== 'livree' && order.status !== 'annulee' && order.status !== 'remboursee' && (
+                    <div style={{ padding: '12px 14px', background: '#f6f0e4', borderLeft: '3px solid #b9985d', fontSize: 10, lineHeight: 1.6, color: '#6e5b3c', marginBottom: 16 }}>
+                      <strong>Attention :</strong> le paiement est vérifié, mais cela ne confirme pas la remise des produits au client.
+                    </div>
+                  )}
+
+                  {/* Timeline */}
+                  <div style={{ marginLeft: 4, paddingLeft: 17, borderLeft: '1px solid #d9ded7' }}>
+                    {buildTimeline(order).map((ev, i) => (
+                      <div key={i} style={{ position: 'relative', padding: '0 0 16px 7px' }}>
+                        <div
+                          style={{
+                            position: 'absolute',
+                            width: 8, height: 8, borderRadius: '50%',
+                            background: ev.done ? '#b9985d' : '#cbd0ca',
+                            left: -21.5, top: 3,
+                            boxShadow: ev.done ? '0 0 0 3px #f5f0e6' : '0 0 0 3px #f1f2ee',
+                          }}
+                        />
+                        <div style={{ fontSize: 10, fontWeight: 700, color: ev.done ? '#20251f' : '#929990' }}>{ev.label}</div>
+                        <div style={{ fontSize: 9, color: '#778078', marginTop: 3 }}>
+                          {ev.date ? fmtDateTime(ev.date) : 'En attente'}
+                          {ev.who && <> · par {ev.who}</>}
+                        </div>
+                        {ev.note && <div style={{ fontSize: 9, color: '#778078', marginTop: 2 }}>{ev.note}</div>}
+                      </div>
                     ))}
                   </div>
-                )}
-              </section>
-
-              {/* SECTION 3 — Historique */}
-              <section className="border border-line bg-surface p-5">
-                <SectionTitle num="03" title="Historique de la commande" sub="Timeline" />
-                <Timeline order={order} />
-              </section>
-
-              {/* SECTION 4 — Récapitulatif financier */}
-              <section className="border border-line bg-surface p-5">
-                <SectionTitle num="04" title="Récapitulatif financier" />
-                <div className="text-[12px] space-y-1.5">
-                  <div className="flex justify-between">
-                    <span className="text-muted">Sous-total produits</span>
-                    <span className="font-medium">{fmtFDJ(order.subtotal)}</span>
-                  </div>
-                  {Number(order.discount_total) > 0 && (
-                    <div className="flex justify-between">
-                      <span className="text-muted">Réduction</span>
-                      <span className="font-medium text-[#64745c]">− {fmtFDJ(order.discount_total)}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between">
-                    <span className="text-muted">Frais de livraison</span>
-                    <span className="font-medium">{fmtFDJ(order.shipping_cost)}</span>
-                  </div>
-                  <div className="flex justify-between pt-2 border-t border-line mt-2">
-                    <span className="font-bold">Total payé</span>
-                    <span className="font-bold text-[15px]">{fmtFDJ(order.total)}</span>
-                  </div>
-
-                  {order.suborders.length > 0 && (
-                    <>
-                      <div className="flex justify-between pt-3 border-t border-line mt-3">
-                        <span className="text-muted">Commission plateforme (total)</span>
-                        <span className="font-medium text-accent-dark">
-                          {fmtFDJ(order.suborders.reduce((s, sub) => s + parseFloat(sub.commission_total || '0'), 0))}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-muted">Revenus vendeurs (total)</span>
-                        <span className="font-medium">
-                          {fmtFDJ(order.suborders.reduce((s, sub) => s + parseFloat(sub.seller_payout_total || '0'), 0))}
-                        </span>
-                      </div>
-                    </>
-                  )}
-                </div>
-              </section>
-
-              {/* SECTION 5 — Actions */}
-              <section className="border-2 border-accent bg-accent-soft p-5">
-                <SectionTitle num="05" title="Actions" sub="Chaque action demande une confirmation" />
-
-                <div className="space-y-3">
-                  {/* Accepter/Refuser preuve */}
-                  {order.payment_proofs.length > 0 && order.payment_proofs[0].status === 'en_attente' && (
-                    <div className="border border-line bg-white p-3">
-                      <div className="text-[11px] text-muted mb-2">
-                        Preuve <strong>#{order.payment_proofs[0].id}</strong> en attente de vérification
-                        · déposée le {fmtDateTime(order.payment_proofs[0].uploaded_at)}
-                      </div>
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setConfirmAction({ type: 'accept', proofId: order.payment_proofs[0].id, label: 'Accepter le paiement' })}
-                          className="btn btn-gold btn-sm"
-                        >
-                          Accepter le paiement
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmAction({ type: 'refuse', proofId: order.payment_proofs[0].id, label: 'Refuser la preuve' })}
-                          className="btn btn-outline btn-sm"
-                        >
-                          Refuser la preuve
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Next status */}
-                  {NEXT_ACTION[order.status] && (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmAction({
-                        type: 'status',
-                        nextStatus: NEXT_ACTION[order.status]!.next,
-                        label: NEXT_ACTION[order.status]!.label,
-                      })}
-                      className="btn btn-gold btn-sm w-full"
-                    >
-                      {NEXT_ACTION[order.status]!.label}
-                    </button>
-                  )}
-
-                  {/* Cancel */}
-                  {!['livree', 'annulee', 'remboursee'].includes(order.status) && (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmAction({ type: 'cancel', label: 'Annuler la commande' })}
-                      className="btn btn-outline btn-sm w-full text-red-600 border-red-200 hover:border-red-600"
-                    >
-                      Annuler la commande
-                    </button>
-                  )}
-
-                  {['livree', 'annulee', 'remboursee'].includes(order.status) && (
-                    <div className="text-[11px] text-muted">
-                      Cette commande est <strong>{order.status_display}</strong> — aucune action supplémentaire.
-                    </div>
-                  )}
                 </div>
               </section>
             </div>
+
+            {/* Sticky footer — actions */}
+            {hasActions && (
+              <div style={{ background: 'white', borderTop: '1px solid #e8e9e3', padding: '14px 25px', display: 'flex', gap: 10, justifyContent: 'flex-end', flexShrink: 0, flexWrap: 'wrap' }}>
+                {canCancel && (
+                  <button
+                    onClick={() => setConfirmAction({ type: 'cancel', label: 'Annuler la commande' })}
+                    style={{ border: '1px solid #f0cfcf', background: 'white', color: '#a74646', fontSize: 10, fontWeight: 700, letterSpacing: '.8px', padding: '10px 16px', borderRadius: 4, cursor: 'pointer', textTransform: 'uppercase' }}
+                  >
+                    Annuler la commande
+                  </button>
+                )}
+                {proofPending && order.payment_proofs[0] && (
+                  <>
+                    <button
+                      onClick={() => setConfirmAction({ type: 'refuse', proofId: order.payment_proofs[0].id, label: 'Refuser la preuve' })}
+                      style={{ border: '1px solid #e8e9e3', background: 'white', color: '#20251f', fontSize: 10, fontWeight: 700, letterSpacing: '.8px', padding: '10px 16px', borderRadius: 4, cursor: 'pointer', textTransform: 'uppercase' }}
+                    >
+                      Refuser
+                    </button>
+                    <button
+                      onClick={() => setConfirmAction({ type: 'accept', proofId: order.payment_proofs[0].id, label: 'Accepter le paiement' })}
+                      style={{ border: '1px solid #183d30', background: '#183d30', color: 'white', fontSize: 10, fontWeight: 700, letterSpacing: '.8px', padding: '10px 18px', borderRadius: 4, cursor: 'pointer', textTransform: 'uppercase' }}
+                    >
+                      Accepter le paiement
+                    </button>
+                  </>
+                )}
+                {nextAction && !proofPending && (
+                  <button
+                    onClick={() => setConfirmAction({ type: 'status', nextStatus: nextAction.next, label: nextAction.label })}
+                    style={{ border: '1px solid #183d30', background: '#183d30', color: 'white', fontSize: 10, fontWeight: 700, letterSpacing: '.8px', padding: '10px 18px', borderRadius: 4, cursor: 'pointer', textTransform: 'uppercase' }}
+                  >
+                    {nextAction.label} →
+                  </button>
+                )}
+              </div>
+            )}
           </>
         )}
       </aside>
 
-      {/* Confirmations */}
+      {/* Confirmation modal */}
       {confirmAction && (
-        <div className="fixed inset-0 z-[400] bg-black/60 grid place-items-center p-4">
-          <div className="bg-paper border border-line max-w-lg w-full p-6 shadow-2xl">
-            <div className="text-[10px] font-bold tracking-[.2em] uppercase text-accent-dark mb-2">
-              Confirmation
-            </div>
-            <h3 className="font-display text-[20px] leading-tight mb-4">{confirmAction.label}</h3>
+        <div className="fixed inset-0 z-[400] bg-black/60 grid place-items-center p-4" onClick={() => { if (!acceptMutation.isPending && !refuseMutation.isPending && !statusMutation.isPending) { setConfirmAction(null); setRefuseReason(''); setCancelReason('') } }}>
+          <div className="bg-white border border-line rounded-lg max-w-lg w-full p-6 shadow-2xl" onClick={e => e.stopPropagation()} style={{ background: 'white' }}>
+            <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: '2px', color: '#b9985d', marginBottom: 8 }}>CONFIRMATION</div>
+            <h3 className="font-display" style={{ fontSize: 20, fontWeight: 600, color: '#20251f', marginBottom: 16 }}>{confirmAction.label}</h3>
 
             {confirmAction.type === 'accept' && (
-              <div className="text-[12px] text-ink space-y-2">
-                <p>Cette action va :</p>
-                <ul className="list-disc pl-5 space-y-0.5 text-muted">
+              <div style={{ fontSize: 12, color: '#20251f' }}>
+                <p style={{ marginBottom: 8 }}>Cette action va :</p>
+                <ul style={{ paddingLeft: 20, margin: 0, color: '#778078', lineHeight: 1.7 }}>
                   <li>marquer la preuve comme acceptée ;</li>
-                  <li>passer la commande en <strong>Paiement vérifié</strong> ;</li>
+                  <li>passer la commande en <strong style={{ color: '#20251f' }}>Paiement vérifié</strong> ;</li>
                   <li>générer les commissions ;</li>
                   <li>notifier le client.</li>
                 </ul>
@@ -776,61 +614,71 @@ export function OrderDetailDrawer({
 
             {confirmAction.type === 'refuse' && (
               <div>
-                <label className="block text-[11px] font-bold mb-2">
-                  Motif du refus <span className="text-red-600">*</span>
+                <label style={{ display: 'block', fontSize: 11, fontWeight: 700, marginBottom: 8, color: '#20251f' }}>
+                  Motif du refus <span style={{ color: '#a74646' }}>*</span>
                 </label>
+                <div className="flex flex-wrap gap-1.5 mb-3">
+                  {REFUSE_PRESETS.map(p => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => setRefuseReason(p)}
+                      style={{
+                        border: refuseReason === p ? '1px solid #183d30' : '1px solid #e8e9e3',
+                        background: refuseReason === p ? '#183d30' : 'white',
+                        color: refuseReason === p ? 'white' : '#20251f',
+                        fontSize: 10, padding: '5px 10px', borderRadius: 3, cursor: 'pointer',
+                      }}
+                    >{p}</button>
+                  ))}
+                </div>
                 <textarea
                   value={refuseReason}
-                  onChange={(e) => setRefuseReason(e.target.value)}
+                  onChange={e => setRefuseReason(e.target.value)}
                   rows={3}
                   placeholder="Expliquez pourquoi la preuve est refusée..."
-                  className="input-clean w-full"
+                  style={{ width: '100%', border: '1px solid #e8e9e3', borderRadius: 4, padding: '8px 10px', fontSize: 12, outline: 'none' }}
                 />
-                <div className="text-[10px] text-muted mt-2">
+                <div style={{ fontSize: 10, color: '#778078', marginTop: 8 }}>
                   La commande repassera en attente de paiement. Le client pourra envoyer une nouvelle preuve.
                 </div>
               </div>
             )}
 
             {confirmAction.type === 'status' && (
-              <div className="text-[12px] text-ink">
+              <div style={{ fontSize: 12, color: '#20251f' }}>
                 Passer la commande au statut <strong>{confirmAction.nextStatus}</strong> ?
               </div>
             )}
 
             {confirmAction.type === 'cancel' && (
               <div>
-                <label className="block text-[11px] font-bold mb-2">
-                  Motif d'annulation <span className="text-red-600">*</span>
+                <label style={{ display: 'block', fontSize: 11, fontWeight: 700, marginBottom: 8, color: '#20251f' }}>
+                  Motif d'annulation <span style={{ color: '#a74646' }}>*</span>
                 </label>
                 <textarea
                   value={cancelReason}
-                  onChange={(e) => setCancelReason(e.target.value)}
+                  onChange={e => setCancelReason(e.target.value)}
                   rows={3}
                   placeholder="Ex. Demande client, rupture de stock..."
-                  className="input-clean w-full"
+                  style={{ width: '100%', border: '1px solid #e8e9e3', borderRadius: 4, padding: '8px 10px', fontSize: 12, outline: 'none' }}
                 />
               </div>
             )}
 
-            <div className="flex gap-2 justify-end mt-5">
+            <div className="flex gap-2 justify-end" style={{ marginTop: 20 }}>
               <button
                 type="button"
-                onClick={() => {
-                  setConfirmAction(null)
-                  setRefuseReason('')
-                  setCancelReason('')
-                }}
-                className="btn btn-outline btn-sm"
+                onClick={() => { setConfirmAction(null); setRefuseReason(''); setCancelReason('') }}
+                disabled={acceptMutation.isPending || refuseMutation.isPending || statusMutation.isPending}
+                style={{ border: '1px solid #e8e9e3', background: 'white', color: '#20251f', fontSize: 10, fontWeight: 700, letterSpacing: '.8px', padding: '10px 16px', borderRadius: 4, cursor: 'pointer', textTransform: 'uppercase' }}
               >
                 Annuler
               </button>
               <button
                 type="button"
                 disabled={
-                  statusMutation.isPending ||
-                  acceptMutation.isPending ||
-                  refuseMutation.isPending ||
+                  acceptMutation.isPending || refuseMutation.isPending || statusMutation.isPending ||
                   (confirmAction.type === 'refuse' && refuseReason.trim().length < 5) ||
                   (confirmAction.type === 'cancel' && cancelReason.trim().length < 3)
                 }
@@ -845,9 +693,14 @@ export function OrderDetailDrawer({
                     statusMutation.mutate({ status: 'annulee', note: cancelReason.trim() })
                   }
                 }}
-                className="btn btn-gold btn-sm disabled:opacity-40 disabled:cursor-not-allowed"
+                style={{
+                  border: '1px solid #183d30', background: '#183d30', color: 'white',
+                  fontSize: 10, fontWeight: 700, letterSpacing: '.8px',
+                  padding: '10px 18px', borderRadius: 4, textTransform: 'uppercase',
+                  cursor: 'pointer', opacity: (acceptMutation.isPending || refuseMutation.isPending || statusMutation.isPending) ? 0.5 : 1,
+                }}
               >
-                {statusMutation.isPending || acceptMutation.isPending || refuseMutation.isPending
+                {acceptMutation.isPending || refuseMutation.isPending || statusMutation.isPending
                   ? 'En cours...'
                   : 'Confirmer'}
               </button>
