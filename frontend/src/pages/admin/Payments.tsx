@@ -1,4 +1,5 @@
-﻿import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import api from '../../lib/api'
 import { AdminPageHeader } from '../../components/admin/AdminPageHeader'
@@ -28,6 +29,9 @@ interface Proof {
   verified_by_email: string | null
   verified_at: string | null
   uploaded_at: string | null
+  archived_at?: string | null
+  archive_expires_at?: string | null
+  is_archived?: boolean
 }
 
 interface PendingStats {
@@ -277,6 +281,8 @@ export function AdminPayments() {
   const [refuseReason, setRefuseReason] = useState('')
   const [working, setWorking] = useState(false)
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
+  const [archiving, setArchiving] = useState(false)
 
   useEffect(() => {
     setPage(1)
@@ -329,6 +335,55 @@ export function AdminPayments() {
     qc.invalidateQueries({ queryKey: ['admin-payments-list'] })
     qc.invalidateQueries({ queryKey: ['admin-payments-stats'] })
     qc.invalidateQueries({ queryKey: ['admin-list'] })
+  }
+
+  const archiveOne = async (p: Proof) => {
+    if (!confirm(`Archiver le paiement de la commande ${p.order_number} ?\n\nIl disparaîtra de la liste active mais restera consultable dans les archives.`)) return
+    setArchiving(true)
+    try {
+      await api.post(`/admin/payments/proofs/${p.id}/archive/`)
+      setToast({ type: 'success', message: 'Paiement archivé.' })
+      refresh()
+    } catch (e: any) {
+      setToast({ type: 'error', message: e?.response?.data?.detail || 'Erreur lors de l\'archivage.' })
+    } finally {
+      setArchiving(false)
+    }
+  }
+
+  const archiveBulk = async () => {
+    if (selectedIds.size === 0) return
+    if (!confirm(`Archiver ${selectedIds.size} paiement${selectedIds.size > 1 ? 's' : ''} ?`)) return
+    setArchiving(true)
+    try {
+      const res = await api.post('/admin/payments/proofs/bulk-archive/', {
+        ids: Array.from(selectedIds),
+      })
+      setToast({ type: 'success', message: res.data?.detail || `${selectedIds.size} paiement(s) archivé(s).` })
+      setSelectedIds(new Set())
+      refresh()
+    } catch (e: any) {
+      setToast({ type: 'error', message: e?.response?.data?.detail || 'Erreur.' })
+    } finally {
+      setArchiving(false)
+    }
+  }
+
+  const toggleSelect = (id: number) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const toggleSelectAll = () => {
+    if (selectedIds.size === proofs.length && proofs.every(p => selectedIds.has(p.id))) {
+      setSelectedIds(new Set())
+    } else {
+      setSelectedIds(new Set(proofs.map(p => p.id)))
+    }
   }
 
   const resetFilters = () => {
@@ -418,6 +473,13 @@ export function AdminPayments() {
         kicker="Paiements"
         title="Paiements & preuves"
         subtitle="Consultez les justificatifs envoyés par les clients et validez ou refusez chaque paiement manuellement"
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Link to="/admin/paiements/archives" className="btn btn-outline btn-sm">
+              Voir les archives
+            </Link>
+          </div>
+        }
       />
 
       {pendingCount > 0 && statusTab !== 'en_attente' && (
@@ -579,10 +641,43 @@ export function AdminPayments() {
         </div>
       ) : (
         <>
+          {selectedIds.size > 0 && (
+            <div className="mb-3 p-3 bg-accent-soft border border-accent flex flex-wrap items-center justify-between gap-2">
+              <div className="text-[12px] text-ink">
+                <strong>{selectedIds.size}</strong> paiement{selectedIds.size > 1 ? 's' : ''} sélectionné{selectedIds.size > 1 ? 's' : ''}
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedIds(new Set())}
+                  className="btn btn-outline btn-sm"
+                >
+                  Désélectionner
+                </button>
+                <button
+                  type="button"
+                  onClick={archiveBulk}
+                  disabled={archiving}
+                  className="btn btn-gold btn-sm disabled:opacity-40"
+                >
+                  {archiving ? '...' : 'Archiver la sélection'}
+                </button>
+              </div>
+            </div>
+          )}
           <div className="border border-line overflow-x-auto bg-surface">
             <table className="w-full text-[12px]">
               <thead className="bg-surface-alt border-b border-line">
                 <tr>
+                  <th className="p-3 w-[36px]">
+                    <input
+                      type="checkbox"
+                      checked={proofs.length > 0 && proofs.every((p) => selectedIds.has(p.id))}
+                      onChange={toggleSelectAll}
+                      className="w-4 h-4 accent-accent cursor-pointer"
+                      title="Tout sélectionner"
+                    />
+                  </th>
                   <th className="text-left p-3 font-bold">Commande</th>
                   <th className="text-left p-3 font-bold">Client</th>
                   <th className="text-left p-3 font-bold">Boutiques</th>
@@ -597,7 +692,15 @@ export function AdminPayments() {
                   const pill = statusPill(p.status)
                   const isPending = p.status === 'en_attente'
                   return (
-                    <tr key={p.id} className="border-b border-line hover:bg-surface-alt/60 last:border-b-0">
+                    <tr key={p.id} className={`border-b border-line last:border-b-0 ${selectedIds.has(p.id) ? 'bg-accent-soft/40' : 'hover:bg-surface-alt/60'}`}>
+                      <td className="p-3 align-top">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.has(p.id)}
+                          onChange={() => toggleSelect(p.id)}
+                          className="w-4 h-4 accent-accent cursor-pointer"
+                        />
+                      </td>
                       <td className="p-3 align-top">
                         <div className="font-medium">{p.order_number || '—'}</div>
                         {p.order_status_display && (
@@ -641,6 +744,15 @@ export function AdminPayments() {
                       </td>
                       <td className="p-3 align-top text-right">
                         <div className="flex flex-wrap justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => archiveOne(p)}
+                            disabled={archiving}
+                            className="btn btn-outline btn-sm disabled:opacity-40"
+                            title="Archiver ce paiement (masqué de la liste active)"
+                          >
+                            Archiver
+                          </button>
                           <button
                             type="button"
                             onClick={() => setViewProof(p)}

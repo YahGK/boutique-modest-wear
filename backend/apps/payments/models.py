@@ -115,6 +115,10 @@ class PaymentProof(models.Model):
 
     uploaded_at = models.DateTimeField(auto_now_add=True)
     verified_at = models.DateTimeField(null=True, blank=True)
+    archived_at = models.DateTimeField(null=True, blank=True, db_index=True,
+                                        help_text="Archive par l'admin")
+    archive_expires_at = models.DateTimeField(null=True, blank=True, db_index=True,
+                                              help_text="Expiration de conservation (180j)")
     verified_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
         related_name="payment_proofs_verified"
@@ -148,3 +152,23 @@ class PaymentProof(models.Model):
         self.verified_by = by_user
         self.rejection_reason = reason.strip()
         self.save()
+
+    def try_archive(self):
+        """Archive la preuve (masque de la liste active). Idempotent."""
+        if self.archived_at:
+            return False
+        from datetime import timedelta
+        now = timezone.now()
+        self.archived_at = now
+        self.archive_expires_at = now + timedelta(days=180)
+        self.save(update_fields=["archived_at", "archive_expires_at"])
+        return True
+
+    def restore_from_archive(self):
+        """Restaure la preuve dans la liste active."""
+        if not self.archived_at:
+            return False
+        self.archived_at = None
+        self.archive_expires_at = None
+        self.save(update_fields=["archived_at", "archive_expires_at"])
+        return True
