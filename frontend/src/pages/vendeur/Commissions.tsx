@@ -138,10 +138,11 @@ export function SellerCommissions() {
 
   const submitMutation = useMutation({
     mutationFn: async () => {
+      if (!proofFile) throw new Error('La preuve de paiement est obligatoire.')
       const fd = new FormData()
       fd.append('date', selectedDate)
       fd.append('order_item_ids', JSON.stringify(selectedIds))
-      if (proofFile) fd.append('proof_file', proofFile)
+      fd.append('proof_file', proofFile)
       await api.post('/seller/commissions/statements/', fd, {
         headers: { 'Content-Type': 'multipart/form-data' },
       })
@@ -156,7 +157,8 @@ export function SellerCommissions() {
       await qc.invalidateQueries({ queryKey: ['seller-commission-statements'] })
     },
     onError: (e: any) => {
-      showToast('err', e?.response?.data?.detail || 'Erreur lors de l’envoi.')
+      const msg = e?.response?.data?.detail || e?.message || 'Erreur lors de l’envoi.'
+      showToast('err', msg)
     },
   })
 
@@ -384,20 +386,31 @@ export function SellerCommissions() {
               <div className="flex justify-between gap-3 pt-2 border-t border-[#EDE8DD]"><span className="text-[#8A8175]">Commission à payer</span><span className="font-bold text-[#9A752F]">{fmtFDJ(selectedSummary.comm)}</span></div>
             </div>
             <div className="mb-4">
-              <label className="block text-[11px] font-bold uppercase tracking-[.12em] text-[#8A8175] mb-1.5">Preuve de paiement (optionnel)</label>
+              <label className="block text-[11px] font-bold uppercase tracking-[.12em] text-[#8A8175] mb-1.5">
+                Preuve de paiement <span className="text-[#A33A3A]">*</span>
+              </label>
               <input
                 ref={fileRef}
                 type="file"
+                accept="image/*,application/pdf"
                 onChange={(e) => setProofFile(e.target.files?.[0] || null)}
                 className="block w-full text-[12px] text-[#5F5A52]"
               />
+              <p className="text-[11px] text-[#8A8175] mt-1">
+                Image (JPG/PNG) ou PDF · obligatoire pour envoyer le récapitulatif.
+              </p>
             </div>
+            {!proofFile && (
+              <div className="mb-4 p-3 rounded-xl border border-[#EFC7C7] bg-[#FCEEEE] text-[12px] text-[#A33A3A]">
+                Vous devez joindre une preuve de paiement avant d’envoyer.
+              </div>
+            )}
             <div className="flex items-center justify-end gap-2.5">
               <button onClick={() => { setConfirmOpen(false); setProofFile(null) }} className="min-h-[44px] px-4 py-2.5 rounded-xl border border-[#DDD6C8] text-[12px] font-semibold text-[#3A342C]">
                 Annuler
               </button>
               <button
-                disabled={submitMutation.isPending}
+                disabled={submitMutation.isPending || !proofFile}
                 onClick={() => submitMutation.mutate()}
                 className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#1B2B22] text-white text-[12px] font-bold disabled:opacity-50"
               >

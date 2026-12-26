@@ -82,6 +82,34 @@ export function AdminCommissions() {
   const [payRef, setPayRef] = useState('')
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null)
 
+  const [proofViewer, setProofViewer] = useState<{
+    open: boolean
+    id: number
+    blobUrl: string
+    loading: boolean
+    error: string | null
+    mime: string
+    label: string
+  }>({ open: false, id: 0, blobUrl: '', loading: false, error: null, mime: '', label: '' })
+
+  const openProofViewer = async (stmt: Statement) => {
+    const label = `${stmt.commercial_name} · ${new Date(stmt.date + 'T00:00:00').toLocaleDateString('fr-FR')}`
+    setProofViewer({ open: true, id: stmt.id, blobUrl: '', loading: true, error: null, mime: '', label })
+    try {
+      const res = await api.get(`/commissions/statements/${stmt.id}/file/`, { responseType: 'blob' })
+      const url = URL.createObjectURL(res.data)
+      const mime = res.headers?.['content-type'] || res.data?.type || 'application/octet-stream'
+      setProofViewer((prev) => ({ ...prev, loading: false, blobUrl: url, mime }))
+    } catch (e: any) {
+      setProofViewer((prev) => ({ ...prev, loading: false, error: e?.response?.data?.detail || 'Impossible de charger la preuve.' }))
+    }
+  }
+
+  const closeProofViewer = () => {
+    if (proofViewer.blobUrl) URL.revokeObjectURL(proofViewer.blobUrl)
+    setProofViewer({ open: false, id: 0, blobUrl: '', loading: false, error: null, mime: '', label: '' })
+  }
+
   const showToast = (type: 'ok' | 'err', msg: string) => {
     setToast({ type, msg })
     setTimeout(() => setToast(null), 3500)
@@ -354,15 +382,18 @@ export function AdminCommissions() {
                   </div>
                 </div>
 
-                {detailQuery.data.has_file && detailQuery.data.file_url && (
+                {detailQuery.data.has_file && (
                   <div className="rounded-xl border border-[#EDE8DD] bg-[#FAF8F3] p-4">
                     <div className="text-[11px] font-bold uppercase tracking-[.14em] text-[#8A8175] mb-2">Preuve de paiement envoyée</div>
                     <div className="flex items-center gap-3">
-                      <a href={detailQuery.data.file_url} target="_blank" rel="noreferrer"
-                         className="px-3 py-2 rounded-lg bg-[#1B2B22] text-white text-[12px] font-bold">
-                        Ouvrir la preuve
-                      </a>
-                      <span className="text-[11px] text-[#8A8175]">Ouvre dans un nouvel onglet.</span>
+                      <button
+                        type="button"
+                        onClick={() => void openProofViewer(detailQuery.data as Statement)}
+                        className="px-3 py-2 rounded-lg bg-[#1B2B22] text-white text-[12px] font-bold hover:bg-[#243B2F]"
+                      >
+                        Voir la preuve
+                      </button>
+                      <span className="text-[11px] text-[#8A8175]">Aperçu sécurisé dans la plateforme.</span>
                     </div>
                   </div>
                 )}
@@ -519,6 +550,78 @@ export function AdminCommissions() {
                 </div>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+
+      {proofViewer.open && (
+        <div
+          className="fixed inset-0 z-[80] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={closeProofViewer}
+        >
+          <div
+            className="bg-white rounded-2xl border border-[#E8E2D6] shadow-2xl w-full max-w-3xl max-h-[92vh] overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 border-b border-[#F0ECE3] flex items-start justify-between gap-4">
+              <div>
+                <div className="text-[10px] uppercase tracking-[.18em] font-bold text-[#B08D57] mb-1">Preuve de paiement</div>
+                <div className="text-[14px] font-semibold text-[#1B2B22]">{proofViewer.label}</div>
+              </div>
+              <button
+                onClick={closeProofViewer}
+                className="w-9 h-9 rounded-xl border border-[#E8E2D6] text-[#6F6A61] hover:bg-[#FAF8F3] text-lg leading-none"
+              >
+                ×
+              </button>
+            </div>
+            <div className="flex-1 overflow-auto bg-[#FAF8F3] flex items-center justify-center p-6 min-h-[320px]">
+              {proofViewer.loading && (
+                <div className="text-[13px] text-[#8A8175]">Chargement de la preuve…</div>
+              )}
+              {proofViewer.error && (
+                <div className="text-[13px] text-[#A33A3A] text-center max-w-md">{proofViewer.error}</div>
+              )}
+              {!proofViewer.loading && !proofViewer.error && proofViewer.blobUrl && (
+                proofViewer.mime.startsWith('image/') ? (
+                  <img
+                    src={proofViewer.blobUrl}
+                    alt="Preuve de paiement"
+                    className="max-h-[70vh] max-w-full object-contain rounded-lg shadow"
+                  />
+                ) : (
+                  <div className="text-center">
+                    <div className="text-[14px] font-semibold text-[#1B2B22] mb-3">Document (PDF ou autre)</div>
+                    <a
+                      href={proofViewer.blobUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-4 py-2 rounded-lg bg-[#1B2B22] text-white text-[12px] font-bold inline-block"
+                    >
+                      Ouvrir dans un nouvel onglet
+                    </a>
+                  </div>
+                )
+              )}
+            </div>
+            <div className="px-6 py-4 border-t border-[#F0ECE3] bg-white flex items-center justify-end gap-2">
+              {proofViewer.blobUrl && (
+                <a
+                  href={proofViewer.blobUrl}
+                  download={`preuve-${proofViewer.id}`}
+                  className="min-h-[44px] px-4 py-2.5 rounded-xl border border-[#DDD6C8] text-[12px] font-semibold text-[#3A342C] inline-flex items-center"
+                >
+                  Télécharger
+                </a>
+              )}
+              <button
+                onClick={closeProofViewer}
+                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#1B2B22] text-white text-[12px] font-bold"
+              >
+                Fermer
+              </button>
+            </div>
           </div>
         </div>
       )}
