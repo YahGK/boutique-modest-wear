@@ -71,6 +71,7 @@ import { Contact } from './pages/public/Contact'
 import { BecomeSeller } from './pages/public/BecomeSeller'
 import { Stores } from './pages/public/Stores'
 import { StoreDetail } from './pages/public/StoreDetail'
+import { TopBoutiques } from './pages/public/TopBoutiques'
 import { Shop } from './pages/public/Shop'
 
 function PublicLayout() {
@@ -169,6 +170,7 @@ export default function App() {
         <Route path="/boutique" element={<Shop />} />
         <Route path="/devenir-vendeur" element={<BecomeSeller />} />
         <Route path="/boutiques" element={<Stores />} />
+        <Route path="/boutiques/top" element={<TopBoutiques />} />
         <Route path="/boutiques/:slug" element={<StoreDetail />} />
         <Route path="/contact" element={<Contact />} />
         <Route path="/produit/:slug" element={<ProductDetailPage />} />

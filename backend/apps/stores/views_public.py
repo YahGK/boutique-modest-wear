@@ -355,6 +355,7 @@ class TopStoresView(APIView):
         except Exception:
             pass
 
+        _attach_top_products(top4)
         return Response({
             'results': top4,
             'count': len(top4),
