@@ -54,6 +54,7 @@ import { SellerPayouts } from './pages/vendeur/Payouts'
 import { SellerNotifications } from './pages/vendeur/Notifications'
 import { SellerSettings } from './pages/vendeur/Settings'
 import { SellerInvoices } from './pages/vendeur/Invoices'
+import { SellerCommissions } from './pages/vendeur/Commissions'
 import { useAuthBootstrap } from './hooks/useAuthBootstrap'
 import { RequireClient } from './components/client/RequireClient'
 import { ClientBoutiqueLayout } from './layouts/ClientBoutiqueLayout'
@@ -135,6 +136,7 @@ export default function App() {
         <Route path="commandes" element={<SellerOrders />} />
         <Route path="boutique" element={<SellerStore />} />
         <Route path="revenus" element={<SellerRevenues />} />
+        <Route path="commissions" element={<SellerCommissions />} />
         <Route path="payouts" element={<SellerPayouts />} />
         <Route path="abonnement" element={<SellerSubscription />} />
         <Route path="factures" element={<SellerInvoices />} />
