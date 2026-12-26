@@ -1,3 +1,4 @@
+from apps.stores.views_public import PublicStoreListView, PublicStoreDetailView
 from apps.commissions.urls_statements import urlpatterns as commission_statements_urls
 from apps.commissions.urls_ledger import urlpatterns as commission_ledger_urls
 from apps.commissions import views_ledger as _commission_ledger_views
@@ -8,6 +9,9 @@ from django.views.static import serve
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 urlpatterns = [
+    path("api/stores/", PublicStoreListView.as_view(), name="public-store-list"),
+    path("api/stores/<slug:slug>/", PublicStoreDetailView.as_view(), name="public-store-detail"),
+
 
     path("api/admin/commissions/ledger/overview/", _commission_ledger_views.AdminCommissionLedgerOverviewView.as_view(), name="admin-commission-ledger-overview"),
     path("api/admin/commissions/ledger/", _commission_ledger_views.AdminCommissionLedgerView.as_view(), name="admin-commission-ledger"),
