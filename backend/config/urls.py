@@ -1,3 +1,4 @@
+from apps.commissions import views_ledger as _commission_ledger_views
 from django.contrib import admin
 from django.urls import path, include, re_path
 from django.conf import settings
@@ -5,6 +6,15 @@ from django.views.static import serve
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 urlpatterns = [
+
+    path("api/admin/commissions/ledger/overview/", _commission_ledger_views.AdminCommissionLedgerOverviewView.as_view(), name="admin-commission-ledger-overview"),
+    path("api/admin/commissions/ledger/", _commission_ledger_views.AdminCommissionLedgerView.as_view(), name="admin-commission-ledger"),
+    path("api/admin/commissions/proofs/create/", _commission_ledger_views.AdminCommissionProofCreateView.as_view(), name="admin-commission-proof-create"),
+    path("api/admin/commissions/proofs/<int:pk>/accept/", _commission_ledger_views.AdminCommissionProofAcceptView.as_view(), name="admin-commission-proof-accept"),
+    path("api/admin/commissions/proofs/<int:pk>/refuse/", _commission_ledger_views.AdminCommissionProofRefuseView.as_view(), name="admin-commission-proof-refuse"),
+    path("api/admin/commissions/proofs/<int:pk>/file/", _commission_ledger_views.AdminCommissionProofFileView.as_view(), name="admin-commission-proof-file"),
+    path("api/seller/commissions/proofs/", _commission_ledger_views.SellerCommissionProofCreateView.as_view(), name="seller-commission-proof-create"),
+    
     path("api/seller-applications/", include("apps.sellers.urls_public")),
     path("api/boutiques/", include("apps.stores.urls_public")),
     path("admin/", admin.site.urls),

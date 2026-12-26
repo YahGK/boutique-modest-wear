@@ -1,723 +1,1056 @@
-﻿import { useState, useMemo, useEffect } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ChangeEvent } from 'react'
 import api from '../../lib/api'
-import { AdminPageHeader } from '../../components/admin/AdminPageHeader'
-import { AdminModal } from '../../components/admin/AdminModal'
 
-// ─── Types ─────────────────────────────────────────────
-interface PeriodInfo { key: string; label: string; from: string | null; to: string | null; timezone: string }
-interface Totals {
-  revenue: string; commissions: string; seller_revenue: string
-  orders_count: number; items_sold: number; avg_rate: string
-}
-interface Shop {
-  seller_id: number | null; shop_name: string; seller_name: string; city: string
-  orders_count: number; items_sold: number
-  revenue: string; commission: string; seller_revenue: string; avg_rate: string
-}
-interface ProductSale {
-  product_id: number; name: string; slug: string; sku: string; image: string
-  seller_id: number | null; shop_name: string; quantity_sold: number
-  revenue: string; commission: string; seller_revenue: string; avg_rate: string
-}
-interface SeriesPoint { date: string | null; revenue: string; commissions: string }
-interface OverviewResponse {
-  period: PeriodInfo; totals: Totals; previous_totals: Totals
-  shops: Shop[]; products: ProductSale[]; series: SeriesPoint[]
-}
-interface SellerDetailResponse {
-  seller: { id: number; commercial_name: string; manager_name: string; email: string; city: string; status: string }
-  balance: { pending: string; available: string; total_earned: string; total_paid_out: string }
-  period: PeriodInfo; totals: Totals; previous_totals: Totals
-  products: ProductSale[]; series: SeriesPoint[]
-  commissions: Array<{
-    id: number; order_number: string | null; suborder_number: string | null
-    base_amount: string; rate_applied: string; amount: string
-    created_at: string | null; note: string
-  }>
+type Row = {
+  id: string
+  order_item_id: number
+  sub_order_id: number | null
+  date_sale: string
+  date_sale_display: string
+  commercial_name: string
+  store_slug: string
+  logo: string
+  product_name: string
+  product_image: string
+  order_number: string
+  quantity: number
+  unit_price: number
+  line_total: number
+  commission_rate: number
+  commission_amount: number
+  paid_amount: number
+  remaining_amount: number
+  proof_sent: boolean
+  proof_sent_at: string
+  proof_sent_at_display: string
+  proof: Proof | null
+  status: string
 }
 
-// ─── Constants ─────────────────────────────────────────
-const PERIODS = [
-  { key: 'today', label: "Aujourd'hui" },
-  { key: 'yesterday', label: 'Hier' },
-  { key: 'week', label: 'Semaine' },
-  { key: 'month', label: 'Mois' },
-  { key: 'last_month', label: 'Mois préc.' },
-  { key: 'year', label: 'Année' },
-  { key: 'all', label: 'Tout' },
-  { key: 'custom', label: 'Personnalisé' },
-]
-
-const FOREST = '#1A3D2E'
-const GOLD = '#C9A96E'
-
-// ─── Helpers ───────────────────────────────────────────
-function fmtFDJ(v: string | number | undefined | null, withSuffix = true): string {
-  if (v === undefined || v === null || v === '') return '—'
-  const n = typeof v === 'string' ? parseFloat(v) : v
-  if (isNaN(n)) return '—'
-  const f = n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-  return withSuffix ? `${f} FDJ` : f
-}
-function growthPct(current: string, previous: string): number | null {
-  const c = parseFloat(current); const p = parseFloat(previous)
-  if (isNaN(c) || isNaN(p)) return null
-  if (p === 0) return c === 0 ? 0 : null
-  return ((c - p) / p) * 100
-}
-function fmtPct(v: number): string {
-  const sign = v > 0 ? '+' : ''
-  return `${sign}${v.toFixed(1)}%`
-}
-function displayRate(rateApplied: string): string {
-  // Two semantics in the DB: 0.10 (ratio) or 10.00 (percent points)
-  const r = parseFloat(rateApplied) || 0
-  const pct = r < 1 ? r * 100 : r
-  return `${pct.toFixed(2)}%`
+type Proof = {
+  id: number
+  seller_id: number | null
+  store_id: number | null
+  commercial_name: string
+  manager_name: string
+  logo: string
+  amount_declared: number
+  payment_method: string
+  transaction_reference: string
+  note: string
+  status: string
+  status_label: string
+  rejection_reason: string
+  reviewed_by: string
+  reviewed_at: string | null
+  created_at: string | null
+  has_file: boolean
+  file_url: string
+  allocations: {
+    id: number
+    order_item_id: number | null
+    sub_order_id: number | null
+    order_number: string
+    product_name: string
+    allocated_amount: number
+  }[]
 }
 
-// ─── KPI Card ──────────────────────────────────────────
-function KpiCard({ label, value, suffix, growth, accent }: {
-  label: string; value: string; suffix?: string; growth: number | null; accent?: boolean
-}) {
+type SellerSummary = {
+  seller_id: number | null
+  store_id: number | null
+  store_slug: string
+  commercial_name: string
+  manager_name: string
+  email: string
+  phone: string
+  city: string
+  country: string
+  logo: string
+  sales_count: number
+  revenue_total: number
+  commission_total: number
+  paid_total: number
+  remaining_total: number
+  pending_proofs_count: number
+  average_rate: number
+}
+
+const fmtFDJ = (v: number | string | null | undefined) => {
+  const n = Number(v ?? 0)
+  return `${n.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} FDJ`
+}
+
+const STATUS_META: Record<string, { label: string; badge: string; dot: string }> = {
+  non_envoyee: {
+    label: 'Non envoyée',
+    badge: 'bg-[#F3F1EC] text-[#6E675F] border-[#E2DDD3]',
+    dot: 'bg-[#9B9388]',
+  },
+  preuve_recue: {
+    label: 'Preuve reçue',
+    badge: 'bg-[#FBF4E4] text-[#8C6A2E] border-[#EAD7AE]',
+    dot: 'bg-[#C9A96E]',
+  },
+  payee: {
+    label: 'Payée',
+    badge: 'bg-[#EAF4EE] text-[#1F6B43] border-[#C5E1D0]',
+    dot: 'bg-[#2E8B57]',
+  },
+  partiellement_payee: {
+    label: 'Partiellement payée',
+    badge: 'bg-[#EBF2FA] text-[#255587] border-[#C5D9EE]',
+    dot: 'bg-[#3B82C4]',
+  },
+  refusee: {
+    label: 'Refusée',
+    badge: 'bg-[#FCEEEE] text-[#A33A3A] border-[#EFC7C7]',
+    dot: 'bg-[#C55252]',
+  },
+}
+
+function StatusBadge({ status }: { status: string }) {
+  const m = STATUS_META[status] || STATUS_META.non_envoyee
   return (
-    <div className={`border p-5 ${accent ? 'border-accent bg-accent-soft' : 'border-line bg-surface'}`}>
-      <div className={`text-[10px] font-bold tracking-[.18em] uppercase mb-2 ${accent ? 'text-accent-dark' : 'text-muted'}`}>
-        {label}
-      </div>
-      <div className={`font-display text-[28px] leading-none ${accent ? 'text-accent-dark' : 'text-ink'}`}>
-        {value}
-        {suffix && <span className="text-[14px] ml-1 opacity-60">{suffix}</span>}
-      </div>
-      {growth !== null && (
-        <div className={`text-[11px] mt-2 font-medium ${growth > 0 ? 'text-green-700' : growth < 0 ? 'text-red-700' : 'text-muted'}`}>
-          {growth > 0 ? '↑' : growth < 0 ? '↓' : '→'} {fmtPct(growth)} vs préc.
-        </div>
-      )}
-    </div>
+    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold whitespace-nowrap ${m.badge}`}>
+      <span className={`w-1.5 h-1.5 rounded-full ${m.dot}`} />
+      {m.label}
+    </span>
   )
 }
 
-// ─── Line Chart (SVG pur) ──────────────────────────────
-function LineChart({ series }: { series: SeriesPoint[] }) {
-  if (series.length === 0) {
-    return (
-      <div className="border border-line bg-surface p-4">
-        <div className="text-[10px] font-bold tracking-[.18em] uppercase text-muted mb-2">Évolution quotidienne</div>
-        <div className="text-muted text-[12px] py-10 text-center">Aucune donnée sur la période</div>
-      </div>
-    )
+export function AdminCommissions() {
+  const [sellers, setSellers] = useState<SellerSummary[]>([])
+  const [selectedSellerId, setSelectedSellerId] = useState<string>('')
+  const [summary, setSummary] = useState<SellerSummary | null>(null)
+  const [rows, setRows] = useState<Row[]>([])
+  const [history, setHistory] = useState<Proof[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const [productFilter, setProductFilter] = useState('')
+  const [orderFilter, setOrderFilter] = useState('')
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
+  const [unpaidOnly, setUnpaidOnly] = useState(false)
+  const [page, setPage] = useState(1)
+  const perPage = 12
+
+  const [proofModal, setProofModal] = useState<Proof | null>(null)
+  const [proofBlobUrl, setProofBlobUrl] = useState<string>('')
+  const [proofLoading, setProofLoading] = useState(false)
+  const [refuseMode, setRefuseMode] = useState(false)
+  const [refuseReason, setRefuseReason] = useState('')
+  const [actionLoading, setActionLoading] = useState(false)
+  const [toast, setToast] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null)
+
+  const [createOpen, setCreateOpen] = useState(false)
+  const [cAmount, setCAmount] = useState('')
+  const [cMethod, setCMethod] = useState('Mobile Money / Virement')
+  const [cRef, setCRef] = useState('')
+  const [cNote, setCNote] = useState('')
+  const [cItems, setCItems] = useState<number[]>([])
+  const fileRef = useRef<File | null>(null)
+
+  const showToast = (type: 'ok' | 'err', msg: string) => {
+    setToast({ type, msg })
+    setTimeout(() => setToast(null), 3500)
   }
-  const W = 600, H = 220, PAD = 36
-  const maxVal = Math.max(
-    ...series.map(p => Math.max(parseFloat(p.revenue) || 0, parseFloat(p.commissions) || 0)),
-    1
-  )
-  const xStep = series.length > 1 ? (W - PAD * 2) / (series.length - 1) : 0
-  const yScale = (v: number) => H - PAD - (v / maxVal) * (H - PAD * 2)
-  const revPts = series.map((p, i) => `${PAD + i * xStep},${yScale(parseFloat(p.revenue) || 0)}`).join(' ')
-  const commPts = series.map((p, i) => `${PAD + i * xStep},${yScale(parseFloat(p.commissions) || 0)}`).join(' ')
 
-  return (
-    <div className="border border-line bg-surface p-4">
-      <div className="text-[10px] font-bold tracking-[.18em] uppercase text-muted mb-2">Évolution quotidienne</div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto">
-        <line x1={PAD} y1={H - PAD} x2={W - PAD} y2={H - PAD} stroke="#e2ded6" strokeWidth="1" />
-        <line x1={PAD} y1={PAD} x2={PAD} y2={H - PAD} stroke="#e2ded6" strokeWidth="1" />
-        {series.length > 1 && (
-          <>
-            <polyline fill="none" stroke={FOREST} strokeWidth="2" points={revPts} />
-            <polyline fill="none" stroke={GOLD} strokeWidth="2" points={commPts} />
-          </>
-        )}
-        {series.map((p, i) => (
-          <g key={i}>
-            <circle cx={PAD + i * xStep} cy={yScale(parseFloat(p.revenue) || 0)} r="3" fill={FOREST} />
-            <circle cx={PAD + i * xStep} cy={yScale(parseFloat(p.commissions) || 0)} r="3" fill={GOLD} />
-          </g>
-        ))}
-      </svg>
-      <div className="flex gap-6 text-[11px] text-muted mt-2">
-        <div className="flex items-center gap-1.5"><span className="w-3 h-[2px]" style={{ background: FOREST }} /> CA</div>
-        <div className="flex items-center gap-1.5"><span className="w-3 h-[2px]" style={{ background: GOLD }} /> Commissions</div>
-      </div>
-    </div>
-  )
-}
+  const loadLedger = async (sellerId: string) => {
+    setLoading(true)
+    setError(null)
+    try {
+      const params: Record<string, string | number | boolean> = {}
+      if (sellerId) params.seller_id = sellerId
+      if (productFilter.trim()) params.product = productFilter.trim()
+      if (orderFilter.trim()) params.order = orderFilter.trim()
+      if (dateFrom) params.date_from = dateFrom
+      if (dateTo) params.date_to = dateTo
+      if (statusFilter) params.status = statusFilter
+      if (unpaidOnly) params.unpaid_only = '1'
+      const res = await api.get('/admin/commissions/ledger/', { params })
+      const data = res.data || {}
+      setSellers(data.sellers || [])
+      setSummary(data.seller_summary || null)
+      setRows(data.rows || [])
+      setHistory(data.history || [])
+      if (!sellerId && data.seller_summary?.seller_id) {
+        setSelectedSellerId(String(data.seller_summary.seller_id))
+      }
+    } catch (e: unknown) {
+      const err = e as { response?: { data?: { detail?: string } } }
+      setError(err?.response?.data?.detail || 'Impossible de charger le registre des commissions.')
+    } finally {
+      setLoading(false)
+    }
+  }
 
-// ─── Distribution Bar ──────────────────────────────────
-function DistributionBar({ totals }: { totals: Totals }) {
-  const comm = parseFloat(totals.commissions) || 0
-  const seller = parseFloat(totals.seller_revenue) || 0
-  const total = comm + seller
-  if (total === 0) return null
-  const commPct = (comm / total) * 100
-  const sellerPct = (seller / total) * 100
-
-  return (
-    <div className="border border-line bg-surface p-4">
-      <div className="text-[10px] font-bold tracking-[.18em] uppercase text-muted mb-3">Répartition CA</div>
-      <div className="flex h-8 overflow-hidden border border-line">
-        <div
-          className="text-paper text-[10px] font-bold flex items-center justify-center"
-          style={{ width: `${commPct}%`, background: FOREST }}
-          title={`Commission Modest Wear: ${fmtFDJ(comm)}`}
-        >
-          {commPct > 15 && `${commPct.toFixed(0)}%`}
-        </div>
-        <div
-          className="text-ink text-[10px] font-bold flex items-center justify-center"
-          style={{ width: `${sellerPct}%`, background: GOLD }}
-          title={`Revenu vendeur: ${fmtFDJ(seller)}`}
-        >
-          {sellerPct > 15 && `${sellerPct.toFixed(0)}%`}
-        </div>
-      </div>
-      <div className="grid grid-cols-2 gap-3 mt-3 text-[11px]">
-        <div>
-          <div className="text-muted mb-0.5">Commission Modest Wear</div>
-          <div className="font-bold text-ink">{fmtFDJ(comm)}</div>
-        </div>
-        <div>
-          <div className="text-muted mb-0.5">Revenu vendeur</div>
-          <div className="font-bold text-ink">{fmtFDJ(seller)}</div>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// ─── Seller Detail Modal (avec navigation) ─────────────
-function SellerDetailModal({
-  sellerId, sellerIds, onSellerChange, onClose,
-}: {
-  sellerId: number | null
-  sellerIds: number[]
-  onSellerChange: (id: number) => void
-  onClose: () => void
-}) {
-  // Period state is internal (default = all) so the admin can see full seller history
-  const [localPeriod, setLocalPeriod] = useState('all')
-  const [localDateFrom, setLocalDateFrom] = useState('')
-  const [localDateTo, setLocalDateTo] = useState('')
-
-  // Reset internal state when modal closes
   useEffect(() => {
-    if (sellerId === null) {
-      setLocalPeriod('all')
-      setLocalDateFrom('')
-      setLocalDateTo('')
+    void loadLedger(selectedSellerId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSellerId, statusFilter, unpaidOnly, dateFrom, dateTo])
+
+  const filteredRows = useMemo(() => {
+    const pq = productFilter.trim().toLowerCase()
+    const oq = orderFilter.trim().toLowerCase()
+    return rows.filter((r) => {
+      if (pq && !(r.product_name || '').toLowerCase().includes(pq)) return false
+      if (oq && !(r.order_number || '').toLowerCase().includes(oq)) return false
+      if (dateFrom && r.date_sale.slice(0, 10) < dateFrom) return false
+      if (dateTo && r.date_sale.slice(0, 10) > dateTo) return false
+      if (statusFilter && r.status !== statusFilter) return false
+      if (unpaidOnly && r.remaining_amount <= 0.01) return false
+      return true
+    })
+  }, [rows, productFilter, orderFilter, dateFrom, dateTo, statusFilter, unpaidOnly])
+
+  const totalPages = Math.max(1, Math.ceil(filteredRows.length / perPage))
+  const currentPage = Math.min(page, totalPages)
+  const pagedRows = filteredRows.slice((currentPage - 1) * perPage, currentPage * perPage)
+
+  useEffect(() => {
+    setPage(1)
+  }, [productFilter, orderFilter, dateFrom, dateTo, statusFilter, unpaidOnly, selectedSellerId])
+
+  const openProof = async (proof: Proof) => {
+    setProofModal(proof)
+    setRefuseMode(false)
+    setRefuseReason('')
+    setProofBlobUrl('')
+    if (proof.has_file) {
+      setProofLoading(true)
+      try {
+        const res = await api.get(`/admin/commissions/proofs/${proof.id}/file/`, { responseType: 'blob' })
+        const url = URL.createObjectURL(res.data)
+        setProofBlobUrl(url)
+      } catch {
+        showToast('err', 'Impossible de charger le justificatif.')
+      } finally {
+        setProofLoading(false)
+      }
     }
-  }, [sellerId])
+  }
 
-  const idx = sellerId !== null ? sellerIds.indexOf(sellerId) : -1
-  const hasPrev = idx > 0
-  const hasNext = idx >= 0 && idx < sellerIds.length - 1
+  const closeProof = () => {
+    if (proofBlobUrl) URL.revokeObjectURL(proofBlobUrl)
+    setProofBlobUrl('')
+    setProofModal(null)
+  }
 
-  const params = useMemo(() => {
-    const p: Record<string, string | undefined> = { period: localPeriod }
-    if (localPeriod === 'custom') {
-      p.date_from = localDateFrom || undefined
-      p.date_to = localDateTo || undefined
+  const acceptProof = async () => {
+    if (!proofModal) return
+    setActionLoading(true)
+    try {
+      await api.post(`/admin/commissions/proofs/${proofModal.id}/accept/`)
+      showToast('ok', 'Paiement accepté et validé.')
+      closeProof()
+      await loadLedger(selectedSellerId)
+    } catch (e: unknown) {
+      const err = e as { response?: { data?: { detail?: string } } }
+      showToast('err', err?.response?.data?.detail || 'Erreur lors de l’acceptation.')
+    } finally {
+      setActionLoading(false)
     }
-    return p
-  }, [localPeriod, localDateFrom, localDateTo])
+  }
 
-  const { data, isLoading, isError } = useQuery<SellerDetailResponse>({
-    queryKey: ['admin-seller-detail', sellerId, localPeriod, localDateFrom, localDateTo],
-    queryFn: async () => {
-      const { data } = await api.get(`/admin/commissions/seller/${sellerId}/`, { params })
-      return data
-    },
-    enabled: sellerId !== null,
-  })
+  const refuseProof = async () => {
+    if (!proofModal) return
+    if (!refuseReason.trim()) {
+      showToast('err', 'Le motif de refus est obligatoire.')
+      return
+    }
+    setActionLoading(true)
+    try {
+      await api.post(`/admin/commissions/proofs/${proofModal.id}/refuse/`, { reason: refuseReason.trim() })
+      showToast('ok', 'Preuve refusée. La commission reste due.')
+      closeProof()
+      await loadLedger(selectedSellerId)
+    } catch (e: unknown) {
+      const err = e as { response?: { data?: { detail?: string } } }
+      showToast('err', err?.response?.data?.detail || 'Erreur lors du refus.')
+    } finally {
+      setActionLoading(false)
+    }
+  }
 
-  // Totals for products table
-  const productTotals = useMemo(() => {
-    const products = data?.products || []
-    const revenue = products.reduce((s, p) => s + (parseFloat(p.revenue) || 0), 0)
-    const commission = products.reduce((s, p) => s + (parseFloat(p.commission) || 0), 0)
-    const sellerRev = products.reduce((s, p) => s + (parseFloat(p.seller_revenue) || 0), 0)
-    const qty = products.reduce((s, p) => s + p.quantity_sold, 0)
-    return { revenue, commission, sellerRev, qty }
-  }, [data])
+  const openCreateProof = () => {
+    setCAmount('')
+    setCMethod('Mobile Money / Virement')
+    setCRef('')
+    setCNote('')
+    setCItems(rows.filter((r) => r.remaining_amount > 0.01).map((r) => r.order_item_id))
+    fileRef.current = null
+    setCreateOpen(true)
+  }
+
+  const submitCreateProof = async () => {
+    if (!selectedSellerId) {
+      showToast('err', 'Sélectionnez d’abord une boutique.')
+      return
+    }
+    setActionLoading(true)
+    try {
+      const fd = new FormData()
+      fd.append('seller_id', selectedSellerId)
+      fd.append('amount_declared', cAmount || '0')
+      fd.append('payment_method', cMethod)
+      fd.append('transaction_reference', cRef)
+      fd.append('note', cNote)
+      fd.append('order_item_ids', JSON.stringify(cItems))
+      if (fileRef.current) fd.append('proof_file', fileRef.current)
+      await api.post('/admin/commissions/proofs/create/', fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      showToast('ok', 'Preuve enregistrée. Vous pouvez maintenant la vérifier.')
+      setCreateOpen(false)
+      await loadLedger(selectedSellerId)
+    } catch (e: unknown) {
+      const err = e as { response?: { data?: { detail?: string } } }
+      showToast('err', err?.response?.data?.detail || 'Erreur lors de l’enregistrement.')
+    } finally {
+      setActionLoading(false)
+    }
+  }
+
+  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    fileRef.current = e.target.files?.[0] || null
+  }
+
+  const toggleItem = (id: number) => {
+    setCItems((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+  }
+
+  const unpaidRowsForCreate = rows.filter((r) => r.remaining_amount > 0.01)
 
   return (
-    <AdminModal
-      open={sellerId !== null}
-      onClose={onClose}
-      title={data?.seller?.commercial_name || 'Fiche vendeur'}
-      kicker={
-        idx >= 0 && sellerIds.length > 1
-          ? `Vendeur ${idx + 1} / ${sellerIds.length}`
-          : 'Détail vendeur'
-      }
-      maxWidth="max-w-5xl"
-      footer={
-        <>
-          <button
-            type="button"
-            onClick={() => hasPrev && onSellerChange(sellerIds[idx - 1])}
-            disabled={!hasPrev}
-            className="btn btn-outline btn-sm disabled:opacity-30 disabled:cursor-not-allowed"
-            title={hasPrev ? 'Vendeur précédent' : 'Aucun précédent'}
-          >
-            ← Précédent
-          </button>
-          <div className="flex-1" />
-          <button type="button" onClick={onClose} className="btn btn-outline btn-sm">
-            Fermer
-          </button>
-          <button
-            type="button"
-            onClick={() => hasNext && onSellerChange(sellerIds[idx + 1])}
-            disabled={!hasNext}
-            className="btn btn-outline btn-sm disabled:opacity-30 disabled:cursor-not-allowed"
-            title={hasNext ? 'Vendeur suivant' : 'Aucun suivant'}
-          >
-            Suivant →
-          </button>
-        </>
-      }
-    >
-      {isLoading ? (
-        <div className="py-6 text-muted">Chargement...</div>
-      ) : isError || !data ? (
-        <div className="border border-red-300 bg-red-50 text-red-700 p-3 text-[12px]">
-          Impossible de charger la fiche vendeur.
-        </div>
-      ) : (
-        <div className="space-y-5">
-          {/* Period selector (independent from parent page) */}
-          <div className="border border-line bg-surface p-3">
-            <div className="text-[10px] font-bold tracking-[.18em] uppercase text-muted mb-2">
-              Période d'analyse (indépendante de la page)
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {PERIODS.map(p => (
-                <button
-                  key={p.key}
-                  type="button"
-                  onClick={() => setLocalPeriod(p.key)}
-                  className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-[.12em] border transition-colors ${
-                    localPeriod === p.key
-                      ? 'bg-ink text-paper border-ink'
-                      : 'bg-surface text-ink border-line hover:border-accent'
-                  }`}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-            {localPeriod === 'custom' && (
-              <div className="flex flex-wrap gap-2 items-center mt-2">
-                <input type="date" value={localDateFrom} onChange={e => setLocalDateFrom(e.target.value)}
-                  className="border border-line bg-surface px-2 py-1 text-[11px]" />
-                <span className="text-muted text-[11px]">→</span>
-                <input type="date" value={localDateTo} onChange={e => setLocalDateTo(e.target.value)}
-                  className="border border-line bg-surface px-2 py-1 text-[11px]" />
-              </div>
-            )}
-            {data.period && (
-              <div className="text-[10px] text-muted mt-2">
-                {data.period.label}
-                {data.period.from && data.period.to && (
-                  <> · {new Date(data.period.from).toLocaleDateString('fr-FR')} → {new Date(data.period.to).toLocaleDateString('fr-FR')}</>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Seller info + balance */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="border border-line p-3">
-              <div className="text-[10px] uppercase tracking-[.14em] text-muted mb-1">Statut</div>
-              <div className="text-[13px] font-medium capitalize">{data.seller.status}</div>
-            </div>
-            <div className="border border-line p-3">
-              <div className="text-[10px] uppercase tracking-[.14em] text-muted mb-1">Ville</div>
-              <div className="text-[13px] font-medium">{data.seller.city || '—'}</div>
-            </div>
-            <div className="border border-accent bg-accent-soft p-3">
-              <div className="text-[10px] uppercase tracking-[.14em] text-accent-dark mb-1">Disponible</div>
-              <div className="text-[13px] font-bold text-accent-dark">{fmtFDJ(data.balance.available)}</div>
-            </div>
-            <div className="border border-line p-3">
-              <div className="text-[10px] uppercase tracking-[.14em] text-muted mb-1">En attente</div>
-              <div className="text-[13px] font-bold">{fmtFDJ(data.balance.pending)}</div>
-            </div>
-          </div>
-
-          {/* Period KPIs */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="border border-line p-3">
-              <div className="text-[10px] uppercase tracking-[.14em] text-muted mb-1">CA période</div>
-              <div className="text-[15px] font-bold">{fmtFDJ(data.totals.revenue)}</div>
-            </div>
-            <div className="border border-accent bg-accent-soft p-3">
-              <div className="text-[10px] uppercase tracking-[.14em] text-accent-dark mb-1">
-                Commission Modest Wear
-              </div>
-              <div className="text-[15px] font-bold text-accent-dark">{fmtFDJ(data.totals.commissions)}</div>
-            </div>
-            <div className="border border-line p-3">
-              <div className="text-[10px] uppercase tracking-[.14em] text-muted mb-1">Revenu vendeur</div>
-              <div className="text-[15px] font-bold">{fmtFDJ(data.totals.seller_revenue)}</div>
-            </div>
-            <div className="border border-line p-3">
-              <div className="text-[10px] uppercase tracking-[.14em] text-muted mb-1">Unités vendues</div>
-              <div className="text-[15px] font-bold">{data.totals.items_sold}</div>
-            </div>
-          </div>
-
-          {/* Products table with totals */}
+    <div className="min-h-screen bg-[#FAF9F5] pb-16">
+      <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+        {/* Header */}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
           <div>
-            <div className="text-[10px] font-bold tracking-[.18em] uppercase text-muted mb-2">
-              Produits vendus ({data.products.length})
+            <div className="text-[10px] font-bold tracking-[.24em] uppercase text-[#B08D57] mb-2">
+              Finance · Registre & Vérification
             </div>
-            {data.products.length === 0 ? (
-              <div className="border border-dashed border-line p-6 text-center text-[12px] text-muted">
-                Aucun produit vendu sur cette période.
+            <h1 className="text-[28px] sm:text-[34px] font-semibold text-[#1B2B22] tracking-tight">
+              Commissions par vente
+            </h1>
+            <p className="text-[13px] text-[#6F6A61] mt-1 max-w-2xl">
+              Suivi individuel de chaque produit vendu, calcul de la commission plateforme et validation manuelle des preuves de paiement.
+            </p>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <button
+              onClick={() => void loadLedger(selectedSellerId)}
+              className="px-4 py-2.5 rounded-xl border border-[#E5DFD3] bg-white text-[13px] font-semibold text-[#3A342C] hover:border-[#C9A96E] transition"
+            >
+              Actualiser
+            </button>
+            <button
+              onClick={openCreateProof}
+              className="px-4 py-2.5 rounded-xl bg-[#1B2B22] text-white text-[13px] font-semibold hover:bg-[#243B2F] transition shadow-sm"
+            >
+              + Enregistrer une preuve
+            </button>
+          </div>
+        </div>
+
+        {/* Selecteur boutique */}
+        <div className="bg-white border border-[#E8E2D6] rounded-2xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(27,43,34,0.04)] mb-5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="flex items-center gap-4 min-w-0">
+              {summary?.logo ? (
+                <img src={summary.logo} alt={summary.commercial_name} className="w-14 h-14 rounded-xl object-cover border border-[#E8E2D6] bg-[#F7F4EE]" />
+              ) : (
+                <div className="w-14 h-14 rounded-xl bg-[#1B2B22] text-[#C9A96E] flex items-center justify-center font-serif text-xl font-bold border border-[#C9A96E]/30">
+                  {(summary?.commercial_name || 'B').slice(0, 2).toUpperCase()}
+                </div>
+              )}
+              <div className="min-w-0">
+                <div className="text-[11px] uppercase tracking-[.16em] font-bold text-[#B08D57]">Boutique sélectionnée</div>
+                <div className="text-[18px] font-semibold text-[#1B2B22] truncate">
+                  {summary?.commercial_name || 'Choisir une boutique'}
+                </div>
+                <div className="text-[12px] text-[#77716B] truncate">
+                  {summary?.manager_name || '—'} {summary?.email ? `· ${summary.email}` : ''}
+                </div>
               </div>
-            ) : (
-              <div className="border border-line overflow-x-auto">
-                <table className="w-full text-[12px]">
-                  <thead className="bg-surface-alt border-b border-line">
-                    <tr>
-                      <th className="text-left p-2 font-bold">Produit</th>
-                      <th className="text-right p-2 font-bold">Qté</th>
-                      <th className="text-right p-2 font-bold">CA</th>
-                      <th className="text-right p-2 font-bold">Taux moyen</th>
-                      <th className="text-right p-2 font-bold text-accent-dark">
-                        Commission Modest Wear
-                      </th>
-                      <th className="text-right p-2 font-bold">Revenu vendeur</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.products.map(p => (
-                      <tr key={p.product_id} className="border-b border-line last:border-b-0">
-                        <td className="p-2">
-                          <div className="font-medium">{p.name}</div>
-                          {p.sku && <div className="text-[10px] text-muted">{p.sku}</div>}
-                        </td>
-                        <td className="p-2 text-right font-bold">{p.quantity_sold}</td>
-                        <td className="p-2 text-right">{fmtFDJ(p.revenue, false)}</td>
-                        <td className="p-2 text-right text-muted">{p.avg_rate}%</td>
-                        <td className="p-2 text-right font-bold text-accent-dark">
-                          {fmtFDJ(p.commission, false)}
-                        </td>
-                        <td className="p-2 text-right font-bold">
-                          {fmtFDJ(p.seller_revenue, false)}
-                        </td>
-                      </tr>
-                    ))}
-                    {/* Totals row */}
-                    <tr className="border-t-2 border-ink bg-surface-alt font-bold">
-                      <td className="p-2 text-right uppercase text-[10px] tracking-[.14em]">
-                        Total ({data.products.length} produit{data.products.length > 1 ? 's' : ''})
-                      </td>
-                      <td className="p-2 text-right">{productTotals.qty}</td>
-                      <td className="p-2 text-right">{fmtFDJ(productTotals.revenue, false)}</td>
-                      <td className="p-2 text-right text-muted">—</td>
-                      <td className="p-2 text-right text-accent-dark">
-                        {fmtFDJ(productTotals.commission, false)}
-                      </td>
-                      <td className="p-2 text-right">
-                        {fmtFDJ(productTotals.sellerRev, false)}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
+            </div>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+              <label className="text-[11px] font-bold uppercase tracking-[.14em] text-[#77716B] sm:text-right">
+                Boutique / Vendeur
+              </label>
+              <select
+                value={selectedSellerId}
+                onChange={(e) => setSelectedSellerId(e.target.value)}
+                className="min-w-[260px] h-11 px-3.5 rounded-xl border border-[#DDD6C8] bg-[#FCFBF8] text-[13px] font-medium text-[#1B2B22] outline-none focus:border-[#C9A96E]"
+              >
+                <option value="">— Sélectionner une boutique —</option>
+                {sellers.map((s) => (
+                  <option key={s.seller_id ?? s.commercial_name} value={String(s.seller_id ?? '')}>
+                    {s.commercial_name} {s.manager_name ? `· ${s.manager_name}` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {/* KPI */}
+        {summary && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3.5 mb-6">
+            <div className="bg-white border border-[#E8E2D6] rounded-2xl p-4">
+              <div className="text-[10px] uppercase tracking-[.14em] font-bold text-[#8A8175] mb-1.5">Ventes</div>
+              <div className="text-[22px] font-bold text-[#1B2B22] tabular-nums">{summary.sales_count}</div>
+              <div className="text-[11px] text-[#8A8175] mt-0.5">produits vendus éligibles</div>
+            </div>
+            <div className="bg-white border border-[#E8E2D6] rounded-2xl p-4">
+              <div className="text-[10px] uppercase tracking-[.14em] font-bold text-[#8A8175] mb-1.5">Chiffre d’affaires</div>
+              <div className="text-[18px] font-bold text-[#1B2B22] tabular-nums">{fmtFDJ(summary.revenue_total)}</div>
+              <div className="text-[11px] text-[#8A8175] mt-0.5">total des ventes</div>
+            </div>
+            <div className="bg-white border border-[#E8E2D6] rounded-2xl p-4">
+              <div className="text-[10px] uppercase tracking-[.14em] font-bold text-[#8A8175] mb-1.5">Commission due</div>
+              <div className="text-[18px] font-bold text-[#B08D57] tabular-nums">{fmtFDJ(summary.commission_total)}</div>
+              <div className="text-[11px] text-[#8A8175] mt-0.5">taux moyen {summary.average_rate}%</div>
+            </div>
+            <div className="bg-white border border-[#E8E2D6] rounded-2xl p-4">
+              <div className="text-[10px] uppercase tracking-[.14em] font-bold text-[#8A8175] mb-1.5">Payée & validée</div>
+              <div className="text-[18px] font-bold text-[#1F6B43] tabular-nums">{fmtFDJ(summary.paid_total)}</div>
+              <div className="text-[11px] text-[#8A8175] mt-0.5">commissions réglées</div>
+            </div>
+            <div className={`rounded-2xl p-4 border ${summary.remaining_total > 0.01 ? 'bg-[#FFFBF2] border-[#EAD7AE]' : 'bg-white border-[#E8E2D6]'}`}>
+              <div className="text-[10px] uppercase tracking-[.14em] font-bold text-[#8A8175] mb-1.5">Reste à payer</div>
+              <div className={`text-[18px] font-bold tabular-nums ${summary.remaining_total > 0.01 ? 'text-[#9A5B13]' : 'text-[#1F6B43]'}`}>
+                {fmtFDJ(summary.remaining_total)}
               </div>
-            )}
+              <div className="text-[11px] text-[#8A8175] mt-0.5">commission encore due</div>
+            </div>
+            <div className="bg-white border border-[#E8E2D6] rounded-2xl p-4">
+              <div className="text-[10px] uppercase tracking-[.14em] font-bold text-[#8A8175] mb-1.5">Preuves en attente</div>
+              <div className="text-[22px] font-bold text-[#8C6A2E] tabular-nums">{summary.pending_proofs_count}</div>
+              <div className="text-[11px] text-[#8A8175] mt-0.5">à vérifier</div>
+            </div>
+          </div>
+        )}
+
+        {/* Filtres */}
+        <div className="bg-white border border-[#E8E2D6] rounded-2xl p-4 mb-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-[.14em] text-[#8A8175] mb-1.5">Produit</label>
+              <input
+                value={productFilter}
+                onChange={(e) => setProductFilter(e.target.value)}
+                placeholder="Rechercher un produit…"
+                className="w-full h-10 px-3 rounded-xl border border-[#DDD6C8] bg-[#FCFBF8] text-[13px] outline-none focus:border-[#C9A96E]"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-[.14em] text-[#8A8175] mb-1.5">Commande</label>
+              <input
+                value={orderFilter}
+                onChange={(e) => setOrderFilter(e.target.value)}
+                placeholder="N° commande…"
+                className="w-full h-10 px-3 rounded-xl border border-[#DDD6C8] bg-[#FCFBF8] text-[13px] outline-none focus:border-[#C9A96E]"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-[.14em] text-[#8A8175] mb-1.5">Du</label>
+              <input
+                type="date"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                className="w-full h-10 px-3 rounded-xl border border-[#DDD6C8] bg-[#FCFBF8] text-[13px] outline-none focus:border-[#C9A96E]"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-[.14em] text-[#8A8175] mb-1.5">Au</label>
+              <input
+                type="date"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                className="w-full h-10 px-3 rounded-xl border border-[#DDD6C8] bg-[#FCFBF8] text-[13px] outline-none focus:border-[#C9A96E]"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-[.14em] text-[#8A8175] mb-1.5">Vérification</label>
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="w-full h-10 px-3 rounded-xl border border-[#DDD6C8] bg-[#FCFBF8] text-[13px] outline-none focus:border-[#C9A96E]"
+              >
+                <option value="">Tous les statuts</option>
+                <option value="non_envoyee">Non envoyée</option>
+                <option value="preuve_recue">Preuve reçue</option>
+                <option value="payee">Payée</option>
+                <option value="partiellement_payee">Partiellement payée</option>
+                <option value="refusee">Refusée</option>
+              </select>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 mt-3 pt-3 border-t border-[#F0ECE3]">
+            <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={unpaidOnly}
+                onChange={(e) => setUnpaidOnly(e.target.checked)}
+                className="w-4 h-4 accent-[#B08D57]"
+              />
+              <span className="text-[12px] font-semibold text-[#3A342C]">Commissions non payées uniquement</span>
+            </label>
+            <button
+              onClick={() => {
+                setProductFilter('')
+                setOrderFilter('')
+                setDateFrom('')
+                setDateTo('')
+                setStatusFilter('')
+                setUnpaidOnly(false)
+                void loadLedger(selectedSellerId)
+              }}
+              className="text-[12px] font-semibold text-[#8A8175] hover:text-[#1B2B22]"
+            >
+              Réinitialiser les filtres
+            </button>
+          </div>
+        </div>
+
+        {/* Tableau principal */}
+        <div className="bg-white border border-[#E8E2D6] rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(27,43,34,0.04)] mb-8">
+          <div className="px-5 py-4 border-b border-[#F0ECE3] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[15px] font-semibold text-[#1B2B22]">Registre des ventes & commissions</h2>
+              <p className="text-[12px] text-[#8A8175]">
+                Chaque ligne correspond à un produit vendu et à la commission correspondante.
+              </p>
+            </div>
+            <div className="text-[12px] font-semibold text-[#6F6A61]">
+              {filteredRows.length} ligne{filteredRows.length !== 1 ? 's' : ''}
+            </div>
           </div>
 
-          {/* Commissions history */}
-          {data.commissions.length > 0 && (
-            <div>
-              <div className="text-[10px] font-bold tracking-[.18em] uppercase text-muted mb-2">
-                Dernières commissions ({data.commissions.length})
-              </div>
-              <div className="border border-line overflow-x-auto max-h-[260px] overflow-y-auto">
-                <table className="w-full text-[12px]">
-                  <thead className="bg-surface-alt border-b border-line sticky top-0">
-                    <tr>
-                      <th className="text-left p-2 font-bold">Commande</th>
-                      <th className="text-right p-2 font-bold">Base</th>
-                      <th className="text-right p-2 font-bold">Taux</th>
-                      <th className="text-right p-2 font-bold text-accent-dark">
-                        Commission Modest Wear
-                      </th>
-                      <th className="text-right p-2 font-bold">Date</th>
+          {error && (
+            <div className="m-5 p-4 rounded-xl border border-[#EFC7C7] bg-[#FCEEEE] text-[#A33A3A] text-[13px] font-medium">
+              {error}
+            </div>
+          )}
+
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[1180px] text-left border-collapse">
+              <thead>
+                <tr className="bg-[#FAF8F3] border-b border-[#EDE8DD] text-[10px] uppercase tracking-[.12em] text-[#7C7468]">
+                  <th className="py-3.5 px-4 font-bold">Date vente</th>
+                  <th className="py-3.5 px-4 font-bold">Boutique & Produit</th>
+                  <th className="py-3.5 px-4 font-bold">Référence</th>
+                  <th className="py-3.5 px-3 font-bold text-right">Qté</th>
+                  <th className="py-3.5 px-4 font-bold text-right">Prix unitaire</th>
+                  <th className="py-3.5 px-4 font-bold text-right">Total vente</th>
+                  <th className="py-3.5 px-3 font-bold text-right">Taux</th>
+                  <th className="py-3.5 px-4 font-bold text-right">Ma commission</th>
+                  <th className="py-3.5 px-4 font-bold">Preuve envoyée</th>
+                  <th className="py-3.5 px-4 font-bold">Justificatif</th>
+                  <th className="py-3.5 px-4 font-bold">Vérification</th>
+                  <th className="py-3.5 px-4 font-bold text-right">Reste à payer</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F2EEE6]">
+                {loading ? (
+                  <tr>
+                    <td colSpan={12} className="py-14 text-center text-[13px] text-[#8A8175]">
+                      Chargement du registre…
+                    </td>
+                  </tr>
+                ) : pagedRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={12} className="py-14 text-center">
+                      <div className="text-[15px] font-semibold text-[#1B2B22] mb-1">Aucune vente trouvée</div>
+                      <div className="text-[12px] text-[#8A8175]">
+                        Sélectionnez une autre boutique ou modifiez les filtres.
+                      </div>
+                    </td>
+                  </tr>
+                ) : (
+                  pagedRows.map((r) => (
+                    <tr key={`${r.order_item_id}-${r.id}`} className="hover:bg-[#FCFBF7] transition-colors">
+                      <td className="py-3.5 px-4 text-[12px] text-[#3A342C] whitespace-nowrap">
+                        {r.date_sale_display || '—'}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="flex items-center gap-3 min-w-[260px]">
+                          {r.product_image ? (
+                            <img
+                              src={r.product_image}
+                              alt={r.product_name}
+                              className="w-11 h-11 rounded-lg object-cover border border-[#E8E2D6] bg-[#F7F4EE] shrink-0"
+                            />
+                          ) : (
+                            <div className="w-11 h-11 rounded-lg bg-[#F3F0E8] border border-[#E8E2D6] flex items-center justify-center text-[10px] text-[#8A8175] shrink-0">
+                              IMG
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <div className="text-[12px] text-[#8A8175] truncate">{r.commercial_name}</div>
+                            <div className="text-[13px] font-semibold text-[#1B2B22] leading-snug line-clamp-2">
+                              {r.product_name}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <span className="inline-flex px-2 py-1 rounded-md bg-[#F6F2E8] border border-[#E8DFCC] text-[11px] font-mono font-semibold text-[#6E5626]">
+                          {r.order_number}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-3 text-right text-[13px] font-semibold text-[#1B2B22] tabular-nums">
+                        {r.quantity}
+                      </td>
+                      <td className="py-3.5 px-4 text-right text-[12px] text-[#4B463E] tabular-nums whitespace-nowrap">
+                        {fmtFDJ(r.unit_price)}
+                      </td>
+                      <td className="py-3.5 px-4 text-right text-[13px] font-semibold text-[#1B2B22] tabular-nums whitespace-nowrap">
+                        {fmtFDJ(r.line_total)}
+                      </td>
+                      <td className="py-3.5 px-3 text-right text-[12px] text-[#6F6A61] tabular-nums whitespace-nowrap">
+                        {r.commission_rate}%
+                      </td>
+                      <td className="py-3.5 px-4 text-right text-[13px] font-bold text-[#9A752F] tabular-nums whitespace-nowrap">
+                        {fmtFDJ(r.commission_amount)}
+                      </td>
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        {r.proof_sent ? (
+                          <div>
+                            <span className="inline-flex px-2 py-0.5 rounded-full bg-[#FBF4E4] text-[#8C6A2E] border border-[#EAD7AE] text-[11px] font-bold">
+                              Oui
+                            </span>
+                            <div className="text-[10px] text-[#8A8175] mt-1">{r.proof_sent_at_display || '—'}</div>
+                          </div>
+                        ) : (
+                          <span className="inline-flex px-2 py-0.5 rounded-full bg-[#F3F1EC] text-[#6E675F] border border-[#E2DDD3] text-[11px] font-semibold">
+                            Non
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        {r.proof ? (
+                          <button
+                            onClick={() => void openProof(r.proof as Proof)}
+                            className="px-3 py-1.5 rounded-lg border border-[#D9C59A] bg-[#FFFBF2] text-[11px] font-bold text-[#8C6A2E] hover:bg-[#FBF4E4] transition"
+                          >
+                            Voir la preuve
+                          </button>
+                        ) : (
+                          <span className="text-[12px] text-[#B5AEA4]">—</span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <StatusBadge status={r.status} />
+                      </td>
+                      <td className="py-3.5 px-4 text-right text-[13px] font-bold tabular-nums whitespace-nowrap">
+                        <span className={r.remaining_amount > 0.01 ? 'text-[#A33A3A]' : 'text-[#1F6B43]'}>
+                          {fmtFDJ(r.remaining_amount)}
+                        </span>
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {data.commissions.map(c => (
-                      <tr key={c.id} className="border-b border-line last:border-b-0">
-                        <td className="p-2 font-medium">{c.order_number || '—'}</td>
-                        <td className="p-2 text-right">{fmtFDJ(c.base_amount, false)}</td>
-                        <td className="p-2 text-right text-muted">{displayRate(c.rate_applied)}</td>
-                        <td className="p-2 text-right font-bold text-accent-dark">
-                          {fmtFDJ(c.amount, false)}
-                        </td>
-                        <td className="p-2 text-right text-muted">
-                          {c.created_at ? new Date(c.created_at).toLocaleDateString('fr-FR') : '—'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Pagination */}
+          {filteredRows.length > perPage && (
+            <div className="px-5 py-3.5 border-t border-[#F0ECE3] flex items-center justify-between gap-3">
+              <div className="text-[12px] text-[#8A8175]">
+                Page {currentPage} sur {totalPages}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  disabled={currentPage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="px-3 py-1.5 rounded-lg border border-[#DDD6C8] text-[12px] font-semibold text-[#3A342C] disabled:opacity-40"
+                >
+                  Précédent
+                </button>
+                <button
+                  disabled={currentPage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="px-3 py-1.5 rounded-lg border border-[#DDD6C8] text-[12px] font-semibold text-[#3A342C] disabled:opacity-40"
+                >
+                  Suivant
+                </button>
               </div>
             </div>
           )}
         </div>
-      )}
-    </AdminModal>
-  )
-}
 
-// ─── Main ──────────────────────────────────────────────
-export function AdminCommissions() {
-  const [periodKey, setPeriodKey] = useState('today')
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
-  const [productSearch, setProductSearch] = useState('')
-  const [productSort, setProductSort] = useState<'revenue' | 'quantity' | 'commission' | 'name'>('revenue')
-  const [sellerModalId, setSellerModalId] = useState<number | null>(null)
-
-  const params = useMemo(() => {
-    const p: Record<string, string | undefined> = { period: periodKey }
-    if (periodKey === 'custom') { p.date_from = dateFrom || undefined; p.date_to = dateTo || undefined }
-    return p
-  }, [periodKey, dateFrom, dateTo])
-
-  const { data, isLoading, isError, error } = useQuery<OverviewResponse>({
-    queryKey: ['admin-commissions-overview', periodKey, dateFrom, dateTo],
-    queryFn: async () => {
-      const { data } = await api.get('/admin/commissions/overview/', { params })
-      return data
-    },
-  })
-
-  const totals = data?.totals
-  const prev = data?.previous_totals
-  const shops = data?.shops || []
-  const products = data?.products || []
-  const series = data?.series || []
-
-  // Seller IDs for navigation (in order of revenue = order of shops table)
-  const sellerIds = useMemo(
-    () => shops.map(s => s.seller_id).filter((id): id is number => id !== null),
-    [shops],
-  )
-
-  const visibleProducts = useMemo(() => {
-    let list = [...products]
-    if (productSearch.trim()) {
-      const q = productSearch.toLowerCase()
-      list = list.filter(p => p.name.toLowerCase().includes(q) || p.shop_name.toLowerCase().includes(q))
-    }
-    list.sort((a, b) => {
-      if (productSort === 'name') return a.name.localeCompare(b.name)
-      if (productSort === 'quantity') return b.quantity_sold - a.quantity_sold
-      if (productSort === 'commission') return (parseFloat(b.commission) || 0) - (parseFloat(a.commission) || 0)
-      return (parseFloat(b.revenue) || 0) - (parseFloat(a.revenue) || 0)
-    })
-    return list
-  }, [products, productSearch, productSort])
-
-  if (isError) {
-    return (
-      <div className="border border-red-300 bg-red-50 text-red-700 p-4 text-[12px]">
-        Erreur API : {(error as any)?.response?.status} — {(error as any)?.response?.data?.detail || 'Endpoint introuvable ou accès refusé'}
-      </div>
-    )
-  }
-
-  return (
-    <div>
-      <AdminPageHeader
-        kicker="Finance"
-        title="Commissions"
-        subtitle="Suivi financier des ventes, commissions et revenus vendeurs"
-      />
-
-      <div className="mb-6">
-        <div className="flex flex-wrap gap-2 mb-2">
-          {PERIODS.map(p => (
-            <button
-              key={p.key}
-              type="button"
-              onClick={() => setPeriodKey(p.key)}
-              className={`px-3 py-1.5 text-[11px] font-bold uppercase tracking-[.14em] border transition-colors ${
-                periodKey === p.key
-                  ? 'bg-ink text-paper border-ink'
-                  : 'bg-surface text-ink border-line hover:border-accent'
-              }`}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-        {periodKey === 'custom' && (
-          <div className="flex flex-wrap gap-2 items-center mt-2">
-            <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)}
-              className="border border-line bg-surface px-3 py-1.5 text-[12px]" />
-            <span className="text-muted text-[12px]">→</span>
-            <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)}
-              className="border border-line bg-surface px-3 py-1.5 text-[12px]" />
+        {/* Historique */}
+        <div className="bg-white border border-[#E8E2D6] rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(27,43,34,0.04)]">
+          <div className="px-5 py-4 border-b border-[#F0ECE3]">
+            <h2 className="text-[15px] font-semibold text-[#1B2B22]">Historique des preuves & paiements</h2>
+            <p className="text-[12px] text-[#8A8175]">
+              Toutes les preuves restent archivées, même après validation ou refus.
+            </p>
           </div>
-        )}
-        {data?.period && (
-          <div className="text-[11px] text-muted mt-2">
-            <strong>Période :</strong> {data.period.label}
-            {data.period.from && data.period.to && (
-              <> · {new Date(data.period.from).toLocaleDateString('fr-FR')} → {new Date(data.period.to).toLocaleDateString('fr-FR')}</>
-            )}
-            <> · fuseau {data.period.timezone}</>
-          </div>
-        )}
-      </div>
-
-      {isLoading || !totals || !prev ? (
-        <div className="py-10 text-muted">Chargement...</div>
-      ) : (
-        <>
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
-            <KpiCard label="Chiffre d'affaires" value={fmtFDJ(totals.revenue, false)} suffix="FDJ"
-              growth={growthPct(totals.revenue, prev.revenue)} />
-            <KpiCard label="Commissions Modest Wear" value={fmtFDJ(totals.commissions, false)} suffix="FDJ"
-              growth={growthPct(totals.commissions, prev.commissions)} accent />
-            <KpiCard label="Revenus vendeurs" value={fmtFDJ(totals.seller_revenue, false)} suffix="FDJ"
-              growth={growthPct(totals.seller_revenue, prev.seller_revenue)} />
-            <KpiCard label="Commandes" value={String(totals.orders_count)}
-              growth={growthPct(String(totals.orders_count), String(prev.orders_count))} />
-            <KpiCard label="Produits vendus" value={String(totals.items_sold)}
-              growth={growthPct(String(totals.items_sold), String(prev.items_sold))} />
-            <KpiCard label="Taux moyen" value={totals.avg_rate} suffix="%"
-              growth={growthPct(totals.avg_rate, prev.avg_rate)} />
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
-            <div className="lg:col-span-2"><LineChart series={series} /></div>
-            <DistributionBar totals={totals} />
-          </div>
-
-          <div className="mb-6">
-            <h2 className="text-[14px] font-bold mb-3">Performance des boutiques et vendeurs</h2>
-            {shops.length === 0 ? (
-              <div className="store-empty"><h2>Aucune vente</h2><p>Aucune vente sur cette période.</p></div>
-            ) : (
-              <div className="border border-line overflow-x-auto bg-surface">
-                <table className="w-full text-[12px]">
-                  <thead className="bg-surface-alt border-b border-line">
-                    <tr>
-                      <th className="text-left p-3 font-bold">Boutique</th>
-                      <th className="text-left p-3 font-bold">Vendeur</th>
-                      <th className="text-right p-3 font-bold">Cmd</th>
-                      <th className="text-right p-3 font-bold">Qté</th>
-                      <th className="text-right p-3 font-bold">CA</th>
-                      <th className="text-right p-3 font-bold">Taux</th>
-                      <th className="text-right p-3 font-bold text-accent-dark">Commission Modest Wear</th>
-                      <th className="text-right p-3 font-bold">Revenu vendeur</th>
-                      <th className="text-right p-3 font-bold">Actions</th>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[900px] text-left border-collapse">
+              <thead>
+                <tr className="bg-[#FAF8F3] border-b border-[#EDE8DD] text-[10px] uppercase tracking-[.12em] text-[#7C7468]">
+                  <th className="py-3 px-4 font-bold">Date d’envoi</th>
+                  <th className="py-3 px-4 font-bold">Boutique</th>
+                  <th className="py-3 px-4 font-bold text-right">Montant déclaré</th>
+                  <th className="py-3 px-4 font-bold">Ventes couvertes</th>
+                  <th className="py-3 px-4 font-bold">Justificatif</th>
+                  <th className="py-3 px-4 font-bold">Décision</th>
+                  <th className="py-3 px-4 font-bold">Date décision</th>
+                  <th className="py-3 px-4 font-bold">Motif refus</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F2EEE6]">
+                {history.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-10 text-center text-[13px] text-[#8A8175]">
+                      Aucune preuve enregistrée pour cette boutique.
+                    </td>
+                  </tr>
+                ) : (
+                  history.map((p) => (
+                    <tr key={p.id} className="hover:bg-[#FCFBF7]">
+                      <td className="py-3 px-4 text-[12px] text-[#3A342C] whitespace-nowrap">
+                        {p.created_at ? new Date(p.created_at).toLocaleDateString('fr-FR') : '—'}
+                      </td>
+                      <td className="py-3 px-4 text-[12px] font-semibold text-[#1B2B22]">
+                        {p.commercial_name}
+                      </td>
+                      <td className="py-3 px-4 text-right text-[13px] font-bold text-[#9A752F] tabular-nums whitespace-nowrap">
+                        {fmtFDJ(p.amount_declared)}
+                      </td>
+                      <td className="py-3 px-4 text-[11px] text-[#5F5A52]">
+                        {p.allocations.length === 0
+                          ? '—'
+                          : p.allocations
+                              .slice(0, 3)
+                              .map((a) => `${a.order_number || 'CMD'} · ${a.product_name || 'Produit'}`)
+                              .join(', ') + (p.allocations.length > 3 ? ` +${p.allocations.length - 3}` : '')}
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        {p.has_file ? (
+                          <button
+                            onClick={() => void openProof(p)}
+                            className="px-2.5 py-1 rounded-md border border-[#D9C59A] bg-[#FFFBF2] text-[11px] font-bold text-[#8C6A2E]"
+                          >
+                            Voir
+                          </button>
+                        ) : (
+                          <span className="text-[12px] text-[#B5AEA4]">—</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <StatusBadge status={p.status} />
+                      </td>
+                      <td className="py-3 px-4 text-[12px] text-[#5F5A52] whitespace-nowrap">
+                        {p.reviewed_at ? new Date(p.reviewed_at).toLocaleDateString('fr-FR') : '—'}
+                      </td>
+                      <td className="py-3 px-4 text-[12px] text-[#A33A3A] max-w-[220px]">
+                        {p.rejection_reason || '—'}
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {shops.map(s => (
-                      <tr key={s.seller_id ?? 'platform'} className="border-b border-line hover:bg-surface-alt/60 last:border-b-0">
-                        <td className="p-3 font-medium">{s.shop_name}</td>
-                        <td className="p-3 text-muted">{s.seller_name || '—'}</td>
-                        <td className="p-3 text-right">{s.orders_count}</td>
-                        <td className="p-3 text-right">{s.items_sold}</td>
-                        <td className="p-3 text-right font-bold">{fmtFDJ(s.revenue, false)}</td>
-                        <td className="p-3 text-right">{s.avg_rate}%</td>
-                        <td className="p-3 text-right font-bold text-accent-dark">{fmtFDJ(s.commission, false)}</td>
-                        <td className="p-3 text-right font-bold">{fmtFDJ(s.seller_revenue, false)}</td>
-                        <td className="p-3 text-right">
-                          {s.seller_id && (
-                            <button type="button" onClick={() => setSellerModalId(s.seller_id!)}
-                              className="text-[11px] underline hover:text-accent-dark">
-                              Détails →
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
+        </div>
+      </div>
 
-          <div>
-            <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
-              <h2 className="text-[14px] font-bold">Ventes par produit</h2>
-              <div className="flex flex-wrap gap-2 items-center">
-                <input type="search" value={productSearch} onChange={e => setProductSearch(e.target.value)}
-                  placeholder="Rechercher un produit..." className="border border-line bg-surface px-3 py-1.5 text-[12px] w-[200px]" />
-                <select value={productSort} onChange={e => setProductSort(e.target.value as any)}
-                  className="border border-line bg-surface px-3 py-1.5 text-[12px]">
-                  <option value="revenue">Trier par CA</option>
-                  <option value="quantity">Trier par quantité</option>
-                  <option value="commission">Trier par commission</option>
-                  <option value="name">Trier par nom</option>
-                </select>
+      {/* MODALE PREUVE */}
+      {proofModal && (
+        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-[#E8E2D6] shadow-2xl w-full max-w-3xl max-h-[92vh] overflow-y-auto">
+            <div className="px-6 py-5 border-b border-[#F0ECE3] flex items-start justify-between gap-4">
+              <div>
+                <div className="text-[10px] uppercase tracking-[.18em] font-bold text-[#B08D57] mb-1">
+                  Vérification de preuve #{proofModal.id}
+                </div>
+                <h3 className="text-[20px] font-semibold text-[#1B2B22]">
+                  {proofModal.commercial_name}
+                </h3>
+                <div className="text-[12px] text-[#77716B]">
+                  {proofModal.manager_name} · {proofModal.created_at ? new Date(proofModal.created_at).toLocaleString('fr-FR') : '—'}
+                </div>
+              </div>
+              <button
+                onClick={closeProof}
+                className="w-9 h-9 rounded-xl border border-[#E8E2D6] text-[#6F6A61] hover:bg-[#FAF8F3] text-lg leading-none"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-[.14em] text-[#8A8175] mb-2">
+                  Justificatif
+                </div>
+                <div className="rounded-xl border border-[#E8E2D6] bg-[#FAF8F3] min-h-[260px] flex items-center justify-center overflow-hidden">
+                  {proofLoading ? (
+                    <div className="text-[13px] text-[#8A8175]">Chargement…</div>
+                  ) : proofBlobUrl ? (
+                    proofBlobUrl.match(/image/i) ? (
+                      <img src={proofBlobUrl} alt="Preuve" className="max-h-[420px] w-full object-contain" />
+                    ) : (
+                      <div className="p-6 text-center">
+                        <div className="text-[13px] font-semibold text-[#1B2B22] mb-3">Document joint</div>
+                        <a
+                          href={proofBlobUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-4 py-2 rounded-xl bg-[#1B2B22] text-white text-[12px] font-semibold"
+                        >
+                          Ouvrir le document
+                        </a>
+                      </div>
+                    )
+                  ) : (
+                    <div className="text-[13px] text-[#8A8175]">Aucun aperçu disponible</div>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded-xl bg-[#FAF8F3] border border-[#EDE8DD] p-3.5">
+                    <div className="text-[10px] uppercase tracking-[.12em] font-bold text-[#8A8175] mb-1">Montant déclaré</div>
+                    <div className="text-[18px] font-bold text-[#9A752F] tabular-nums">{fmtFDJ(proofModal.amount_declared)}</div>
+                  </div>
+                  <div className="rounded-xl bg-[#FAF8F3] border border-[#EDE8DD] p-3.5">
+                    <div className="text-[10px] uppercase tracking-[.12em] font-bold text-[#8A8175] mb-1">Statut</div>
+                    <StatusBadge status={proofModal.status} />
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#EDE8DD] p-4 space-y-2.5 text-[13px]">
+                  <div className="flex justify-between gap-3">
+                    <span className="text-[#8A8175]">Méthode</span>
+                    <span className="font-semibold text-[#1B2B22] text-right">{proofModal.payment_method || '—'}</span>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <span className="text-[#8A8175]">Référence</span>
+                    <span className="font-mono text-[12px] text-[#1B2B22] text-right">{proofModal.transaction_reference || '—'}</span>
+                  </div>
+                  {proofModal.note && (
+                    <div className="pt-2 border-t border-[#F2EEE6] text-[12px] text-[#5F5A52]">
+                      <span className="font-semibold text-[#3A342C]">Note : </span>
+                      {proofModal.note}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <div className="text-[10px] uppercase tracking-[.14em] font-bold text-[#8A8175] mb-2">
+                    Ventes couvertes
+                  </div>
+                  <div className="space-y-1.5 max-h-[160px] overflow-y-auto pr-1">
+                    {proofModal.allocations.length === 0 ? (
+                      <div className="text-[12px] text-[#8A8175]">Aucune allocation détaillée.</div>
+                    ) : (
+                      proofModal.allocations.map((a) => (
+                        <div key={a.id} className="flex items-center justify-between gap-2 text-[12px] bg-[#FAF8F3] border border-[#EDE8DD] rounded-lg px-3 py-2">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-[#1B2B22] truncate">{a.product_name || 'Produit'}</div>
+                            <div className="text-[10px] text-[#8A8175] font-mono">{a.order_number}</div>
+                          </div>
+                          <div className="font-bold text-[#9A752F] whitespace-nowrap tabular-nums">
+                            {fmtFDJ(a.allocated_amount)}
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+
+                {proofModal.status === 'refusee' && proofModal.rejection_reason && (
+                  <div className="rounded-xl border border-[#EFC7C7] bg-[#FCEEEE] p-3.5 text-[12px] text-[#A33A3A]">
+                    <div className="font-bold mb-1">Motif du refus</div>
+                    {proofModal.rejection_reason}
+                  </div>
+                )}
               </div>
             </div>
-            {visibleProducts.length === 0 ? (
-              <div className="store-empty"><h2>Aucun produit</h2><p>Aucun produit vendu sur cette période.</p></div>
-            ) : (
-              <div className="border border-line overflow-x-auto bg-surface">
-                <table className="w-full text-[12px]">
-                  <thead className="bg-surface-alt border-b border-line">
-                    <tr>
-                      <th className="text-left p-3 font-bold w-[60px]">Image</th>
-                      <th className="text-left p-3 font-bold">Produit</th>
-                      <th className="text-left p-3 font-bold">Boutique</th>
-                      <th className="text-right p-3 font-bold">Qté</th>
-                      <th className="text-right p-3 font-bold">CA</th>
-                      <th className="text-right p-3 font-bold text-accent-dark">Commission Modest Wear</th>
-                      <th className="text-right p-3 font-bold">Revenu vendeur</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visibleProducts.map(p => (
-                      <tr key={p.product_id} className="border-b border-line hover:bg-surface-alt/60 last:border-b-0">
-                        <td className="p-3">
-                          {p.image ? (
-                            <img src={p.image} alt="" className="w-10 h-12 object-cover border border-line" />
-                          ) : (
-                            <div className="w-10 h-12 border border-dashed border-line bg-surface-alt grid place-items-center text-[9px] text-muted">—</div>
-                          )}
-                        </td>
-                        <td className="p-3">
-                          <div className="font-medium">{p.name}</div>
-                          {p.sku && <div className="text-[10px] text-muted">{p.sku}</div>}
-                        </td>
-                        <td className="p-3 text-muted">{p.shop_name}</td>
-                        <td className="p-3 text-right font-bold">{p.quantity_sold}</td>
-                        <td className="p-3 text-right font-bold">{fmtFDJ(p.revenue, false)}</td>
-                        <td className="p-3 text-right font-bold text-accent-dark">{fmtFDJ(p.commission, false)}</td>
-                        <td className="p-3 text-right font-bold">{fmtFDJ(p.seller_revenue, false)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+
+            <div className="px-6 py-4 border-t border-[#F0ECE3] bg-[#FCFBF8] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              {proofModal.status === 'preuve_recue' ? (
+                refuseMode ? (
+                  <div className="flex-1 space-y-3">
+                    <textarea
+                      value={refuseReason}
+                      onChange={(e) => setRefuseReason(e.target.value)}
+                      rows={2}
+                      placeholder="Motif obligatoire du refus…"
+                      className="w-full rounded-xl border border-[#E5B8B8] bg-white px-3 py-2 text-[13px] outline-none focus:border-[#C55252]"
+                    />
+                    <div className="flex items-center gap-2">
+                      <button
+                        disabled={actionLoading}
+                        onClick={() => void refuseProof()}
+                        className="px-4 py-2 rounded-xl bg-[#A33A3A] text-white text-[12px] font-bold disabled:opacity-50"
+                      >
+                        Confirmer le refus
+                      </button>
+                      <button
+                        onClick={() => setRefuseMode(false)}
+                        className="px-4 py-2 rounded-xl border border-[#DDD6C8] text-[12px] font-semibold text-[#3A342C]"
+                      >
+                        Annuler
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="text-[12px] text-[#6F6A61]">
+                      Une preuve n’est jamais validée automatiquement.
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        onClick={() => setRefuseMode(true)}
+                        className="px-4 py-2.5 rounded-xl border border-[#E5B8B8] text-[#A33A3A] bg-white text-[12px] font-bold hover:bg-[#FCEEEE]"
+                      >
+                        Refuser le paiement
+                      </button>
+                      <button
+                        disabled={actionLoading}
+                        onClick={() => void acceptProof()}
+                        className="px-4 py-2.5 rounded-xl bg-[#1F6B43] text-white text-[12px] font-bold hover:bg-[#185436] disabled:opacity-50"
+                      >
+                        Accepter le paiement
+                      </button>
+                    </div>
+                  </>
+                )
+              ) : (
+                <>
+                  <div className="text-[12px] text-[#6F6A61]">
+                    Décision enregistrée {proofModal.reviewed_at ? `le ${new Date(proofModal.reviewed_at).toLocaleString('fr-FR')}` : ''}.
+                  </div>
+                  <button
+                    onClick={closeProof}
+                    className="px-4 py-2.5 rounded-xl bg-[#1B2B22] text-white text-[12px] font-bold"
+                  >
+                    Fermer
+                  </button>
+                </>
+              )}
+            </div>
           </div>
-        </>
+        </div>
       )}
 
-      <SellerDetailModal
-        sellerId={sellerModalId}
-        sellerIds={sellerIds}
-        onSellerChange={(id) => setSellerModalId(id)}
-        onClose={() => setSellerModalId(null)}
-      />
+      {/* MODALE CREATION PREUVE */}
+      {createOpen && (
+        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-[#E8E2D6] shadow-2xl w-full max-w-xl max-h-[92vh] overflow-y-auto">
+            <div className="px-6 py-5 border-b border-[#F0ECE3] flex items-center justify-between">
+              <div>
+                <div className="text-[10px] uppercase tracking-[.18em] font-bold text-[#B08D57] mb-1">Saisie manuelle</div>
+                <h3 className="text-[19px] font-semibold text-[#1B2B22]">Enregistrer une preuve reçue</h3>
+              </div>
+              <button onClick={() => setCreateOpen(false)} className="w-9 h-9 rounded-xl border border-[#E8E2D6] text-lg">×</button>
+            </div>
+            <div className="p-6 space-y-4">
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-[.12em] text-[#8A8175] mb-1.5">Montant déclaré (FDJ)</label>
+                <input
+                  type="number"
+                  value={cAmount}
+                  onChange={(e) => setCAmount(e.target.value)}
+                  placeholder="Ex: 1500"
+                  className="w-full h-10 px-3 rounded-xl border border-[#DDD6C8] bg-[#FCFBF8] text-[13px] outline-none focus:border-[#C9A96E]"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-[.12em] text-[#8A8175] mb-1.5">Méthode</label>
+                  <input
+                    value={cMethod}
+                    onChange={(e) => setCMethod(e.target.value)}
+                    className="w-full h-10 px-3 rounded-xl border border-[#DDD6C8] bg-[#FCFBF8] text-[13px] outline-none focus:border-[#C9A96E]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-[.12em] text-[#8A8175] mb-1.5">Réf. transaction</label>
+                  <input
+                    value={cRef}
+                    onChange={(e) => setCRef(e.target.value)}
+                    className="w-full h-10 px-3 rounded-xl border border-[#DDD6C8] bg-[#FCFBF8] text-[13px] outline-none focus:border-[#C9A96E]"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-[.12em] text-[#8A8175] mb-1.5">Note</label>
+                <textarea
+                  value={cNote}
+                  onChange={(e) => setCNote(e.target.value)}
+                  rows={2}
+                  className="w-full rounded-xl border border-[#DDD6C8] bg-[#FCFBF8] px-3 py-2 text-[13px] outline-none focus:border-[#C9A96E]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-[.12em] text-[#8A8175] mb-1.5">Justificatif</label>
+                <input type="file" onChange={handleFileChange} className="block w-full text-[12px] text-[#5F5A52]" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-[.12em] text-[#8A8175] mb-1.5">
+                  Ventes couvertes ({cItems.length} sélectionnée{cItems.length !== 1 ? 's' : ''})
+                </label>
+                <div className="max-h-[160px] overflow-y-auto border border-[#EDE8DD] rounded-xl divide-y divide-[#F2EEE6]">
+                  {unpaidRowsForCreate.length === 0 ? (
+                    <div className="p-3 text-[12px] text-[#8A8175]">Aucune commission impayée.</div>
+                  ) : (
+                    unpaidRowsForCreate.map((r) => (
+                      <label key={r.order_item_id} className="flex items-center justify-between gap-3 px-3 py-2.5 text-[12px] cursor-pointer hover:bg-[#FAF8F3]">
+                        <span className="flex items-center gap-2 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={cItems.includes(r.order_item_id)}
+                            onChange={() => toggleItem(r.order_item_id)}
+                            className="accent-[#B08D57]"
+                          />
+                          <span className="truncate font-medium text-[#1B2B22]">{r.product_name}</span>
+                          <span className="text-[#8A8175] font-mono text-[10px]">{r.order_number}</span>
+                        </span>
+                        <span className="font-bold text-[#9A752F] tabular-nums whitespace-nowrap">{fmtFDJ(r.remaining_amount)}</span>
+                      </label>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+            <div className="px-6 py-4 border-t border-[#F0ECE3] bg-[#FCFBF8] flex items-center justify-end gap-2.5">
+              <button onClick={() => setCreateOpen(false)} className="px-4 py-2.5 rounded-xl border border-[#DDD6C8] text-[12px] font-semibold text-[#3A342C]">
+                Annuler
+              </button>
+              <button
+                disabled={actionLoading}
+                onClick={() => void submitCreateProof()}
+                className="px-4 py-2.5 rounded-xl bg-[#1B2B22] text-white text-[12px] font-bold disabled:opacity-50"
+              >
+                Enregistrer la preuve
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast && (
+        <div className={`fixed bottom-5 right-5 z-[60] px-4 py-3 rounded-xl shadow-lg text-[13px] font-semibold ${toast.type === 'ok' ? 'bg-[#1F6B43] text-white' : 'bg-[#A33A3A] text-white'}`}>
+          {toast.msg}
+        </div>
+      )}
     </div>
   )
 }
+
+export const Commissions = AdminCommissions
+export default AdminCommissions

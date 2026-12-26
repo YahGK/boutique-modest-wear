@@ -1,3 +1,4 @@
+from django.conf import settings
 ﻿from django.db import models
 from django.utils import timezone
 
@@ -75,3 +76,69 @@ class Commission(models.Model):
 
     def __str__(self):
         return f"Comm. {self.amount}€ (order {self.order_id})"
+
+
+class CommissionProof(models.Model):
+    class Status(models.TextChoices):
+        RECEIVED = "preuve_recue", "Preuve reçue"
+        PAID = "payee", "Payée"
+        PARTIAL = "partiellement_payee", "Partiellement payée"
+        REFUSED = "refusee", "Refusée"
+
+    seller = models.ForeignKey(
+        "sellers.SellerProfile",
+        on_delete=models.CASCADE,
+        related_name="commission_proofs",
+    )
+    store = models.ForeignKey(
+        "stores.SellerStore",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="commission_proofs",
+    )
+    amount_declared = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    payment_method = models.CharField(max_length=120, blank=True, default="")
+    transaction_reference = models.CharField(max_length=180, blank=True, default="")
+    note = models.TextField(blank=True, default="")
+    proof_file = models.FileField(upload_to="commission_proofs/%Y/%m/", blank=True, null=True)
+    status = models.CharField(
+        max_length=30,
+        choices=Status.choices,
+        default=Status.RECEIVED,
+        db_index=True,
+    )
+    rejection_reason = models.TextField(blank=True, default="")
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="commission_proofs_reviewed",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Preuve #{self.pk} - {self.seller} - {self.amount_declared}"
+
+
+class CommissionProofAllocation(models.Model):
+    proof = models.ForeignKey(
+        CommissionProof,
+        on_delete=models.CASCADE,
+        related_name="allocations",
+    )
+    order_item_id = models.IntegerField(null=True, blank=True, db_index=True)
+    sub_order_id = models.IntegerField(null=True, blank=True, db_index=True)
+    order_number = models.CharField(max_length=80, blank=True, default="")
+    product_name = models.CharField(max_length=255, blank=True, default="")
+    allocated_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
