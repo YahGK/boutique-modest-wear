@@ -1,3 +1,4 @@
+from apps.commissions.urls_statements import urlpatterns as commission_statements_urls
 from apps.commissions.urls_ledger import urlpatterns as commission_ledger_urls
 from apps.commissions import views_ledger as _commission_ledger_views
 from django.contrib import admin
@@ -126,3 +127,5 @@ if settings.DEBUG:
     ]
 
 urlpatterns += commission_ledger_urls
+
+urlpatterns += commission_statements_urls
