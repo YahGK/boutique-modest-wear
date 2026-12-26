@@ -70,6 +70,8 @@ import { ClientInvoices } from './pages/client/Invoices'
 import { Contact } from './pages/public/Contact'
 import { Boutique } from './pages/public/Boutique'
 import { BecomeSeller } from './pages/public/BecomeSeller'
+import { Stores } from './pages/public/Stores'
+import { StoreDetail } from './pages/public/StoreDetail'
 import { Shop } from './pages/public/Shop'
 
 function PublicLayout() {
@@ -168,6 +170,8 @@ export default function App() {
         <Route path="/boutique" element={<Shop />} />
         <Route path="/boutiques/:slug" element={<Boutique />} />
         <Route path="/devenir-vendeur" element={<BecomeSeller />} />
+        <Route path="/boutiques" element={<Stores />} />
+        <Route path="/boutiques/:slug" element={<StoreDetail />} />
         <Route path="/contact" element={<Contact />} />
         <Route path="/produit/:slug" element={<ProductDetailPage />} />
         <Route path="/panier" element={<CartPage />} />
