@@ -4,7 +4,7 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -299,6 +299,7 @@ def create_sale(seller_email, amount, verified_dt):
     return item, order, sub
 
 
+@override_settings(COMMISSION_PROOF_REQUIRED=False)
 class CommissionStatementsTest(TestCase):
     def setUp(self):
         self.admin = get_admin_user()
@@ -486,3 +487,28 @@ class CommissionStatementsTest(TestCase):
 
         r5 = self.client_api.get("/api/seller/commissions/daily/", {"date": today.isoformat()})
         self.assertEqual(len(r5.json()["lines"]), 0)
+
+    @override_settings(COMMISSION_PROOF_REQUIRED=True)
+    def test_8_proof_mandatory(self):
+        today = timezone.now().astimezone(DJ_TZ).date()
+        create_sale("seller_test@test.local", Decimal("5000"), timezone.now())
+        self._auth(self.seller_user)
+
+        r = self.client_api.post(
+            "/api/seller/commissions/statements/",
+            {"date": today.isoformat()},
+            format="json",
+        )
+        self.assertEqual(r.status_code, 400)
+        detail = (r.json().get("detail") or "").lower()
+        self.assertIn("preuve", detail)
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        f = SimpleUploadedFile("proof.jpg", b"dummy-proof-content", content_type="image/jpeg")
+        r2 = self.client_api.post(
+            "/api/seller/commissions/statements/",
+            {"date": today.isoformat(), "proof_file": f},
+            format="multipart",
+        )
+        self.assertEqual(r2.status_code, 201)
+        self.assertTrue(r2.json().get("has_file"))

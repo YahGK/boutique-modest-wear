@@ -640,6 +640,11 @@ def create_statement(seller, target_date, order_item_ids=None, user=None, proof_
     if comm_total <= Decimal("0"):
         raise ValueError("Total commission nul ou négatif.")
 
+    from django.conf import settings as _dj_settings
+    proof_required = getattr(_dj_settings, "COMMISSION_PROOF_REQUIRED", True)
+    if proof_required and not proof_file:
+        raise ValueError("La preuve de paiement est obligatoire pour envoyer le récapitulatif.")
+
     try:
         with transaction.atomic():
             stmt = DailyCommissionStatement.objects.create(
