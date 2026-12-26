@@ -43,6 +43,10 @@ export interface Product {
   rating_avg: number | null
   rating_count: number
   created_at: string
+  seller_name?: string | null
+  seller_slug?: string | null
+  seller_logo?: string | null
+  is_platform?: boolean
 }
 
 export interface Paginated<T> {

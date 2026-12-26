@@ -1,4 +1,4 @@
-﻿from django.db.models import Q, Count
+from django.db.models import Q, Count
 from django.db.models.functions import Coalesce
 from rest_framework import generics, status
 from rest_framework.permissions import AllowAny
@@ -10,6 +10,29 @@ from .serializers import (
     CategorySerializer, OccasionSerializer, SizeSerializer, ColorSerializer,
     ProductListSerializer, ProductDetailSerializer,
 )
+
+
+def _filter_by_seller_slug(qs, slug):
+    if not slug:
+        return qs
+    try:
+        from apps.stores.models import SellerStore
+        from apps.sellers.models import SellerProfile
+        st = SellerStore.objects.filter(slug=slug).first()
+        sp = None
+        if st:
+            for f in SellerStore._meta.fields:
+                if f.is_relation and getattr(f.related_model, "__name__", "") == "SellerProfile":
+                    sp = getattr(st, f.name, None)
+                    if sp:
+                        break
+        if not sp:
+            sp = SellerProfile.objects.filter(commercial_name__iexact=slug).first()
+        if sp:
+            return qs.filter(seller=sp)
+        return qs.none()
+    except Exception:
+        return qs
 
 
 class CategoryListView(generics.ListAPIView):
@@ -106,6 +129,9 @@ class ProductListView(generics.ListAPIView):
             qs = qs.annotate(_orders=Count("order_items")).order_by("-_orders", "-created_at")
         else:
             qs = qs.order_by("-is_featured", "-created_at")
+        _sl = self.request.query_params.get('seller')
+        if _sl:
+            qs = _filter_by_seller_slug(qs, _sl)
         return qs
 
 

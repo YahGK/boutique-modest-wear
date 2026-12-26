@@ -130,6 +130,24 @@ export function ProductCard({ product }: Props) {
       <div className="product-media">
         <Link to={`/produit/${product.slug}`}>
           <img src={image} alt={product.name} loading="lazy" />
+        {product.seller_name && (
+          <div className="mt-1 flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+            {product.seller_logo && (
+              <img src={product.seller_logo} alt={product.seller_name} className="w-4 h-4 rounded-full object-cover border border-line" />
+            )}
+            {product.seller_slug ? (
+              <button
+                type="button"
+                onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigate(`/boutiques/${product.seller_slug}`) }}
+                className="text-[10px] text-muted hover:text-accent underline-offset-2 hover:underline truncate"
+              >
+                {product.seller_name}
+              </button>
+            ) : (
+              <span className="text-[10px] text-muted truncate">{product.seller_name}</span>
+            )}
+          </div>
+        )}
         </Link>
         {tag && (
           <span className={`absolute top-3 left-3 px-2.5 py-1 text-[9px] font-bold tracking-[.15em] uppercase ${tagClass}`}>

@@ -68,7 +68,6 @@ import { ClientNotifications } from './pages/client/Notifications'
 import { ClientDisputes } from './pages/client/Disputes'
 import { ClientInvoices } from './pages/client/Invoices'
 import { Contact } from './pages/public/Contact'
-import { Boutique } from './pages/public/Boutique'
 import { BecomeSeller } from './pages/public/BecomeSeller'
 import { Stores } from './pages/public/Stores'
 import { StoreDetail } from './pages/public/StoreDetail'
@@ -168,7 +167,6 @@ export default function App() {
       <Route element={<PublicLayout />}>
         <Route path="/" element={<Home />} />
         <Route path="/boutique" element={<Shop />} />
-        <Route path="/boutiques/:slug" element={<Boutique />} />
         <Route path="/devenir-vendeur" element={<BecomeSeller />} />
         <Route path="/boutiques" element={<Stores />} />
         <Route path="/boutiques/:slug" element={<StoreDetail />} />

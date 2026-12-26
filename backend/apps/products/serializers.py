@@ -1,5 +1,6 @@
-﻿from rest_framework import serializers
+from rest_framework import serializers
 from .models import Category, Occasion, Size, Color, Product, ProductImage, ProductVariant
+from .seller_serializer_mixin import SellerInfoMixin
 
 
 class CategorySerializer(serializers.ModelSerializer):
@@ -26,13 +27,13 @@ class ColorSerializer(serializers.ModelSerializer):
         fields = ("id", "name", "hex_code")
 
 
-class ProductImageSerializer(serializers.ModelSerializer):
+class ProductImageSerializer(SellerInfoMixin, serializers.ModelSerializer):
     class Meta:
         model = ProductImage
         fields = ("id", "image", "alt_text", "is_main", "order")
 
 
-class ProductVariantSerializer(serializers.ModelSerializer):
+class ProductVariantSerializer(SellerInfoMixin, serializers.ModelSerializer):
     size = SizeSerializer(read_only=True)
     color = ColorSerializer(read_only=True)
     effective_price = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
@@ -47,7 +48,7 @@ class ProductVariantSerializer(serializers.ModelSerializer):
         return obj.stock > 0 and obj.is_active
 
 
-class ProductListSerializer(serializers.ModelSerializer):
+class ProductListSerializer(SellerInfoMixin, serializers.ModelSerializer):
     main_image = serializers.SerializerMethodField()
     effective_price = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
     categories = CategorySerializer(many=True, read_only=True)
@@ -90,7 +91,7 @@ class ProductListSerializer(serializers.ModelSerializer):
         return obj.seller.commercial_name if obj.seller else "Maison Modest"
 
 
-class ProductDetailSerializer(serializers.ModelSerializer):
+class ProductDetailSerializer(SellerInfoMixin, serializers.ModelSerializer):
     images = ProductImageSerializer(many=True, read_only=True)
     variants = serializers.SerializerMethodField()
     categories = CategorySerializer(many=True, read_only=True)
@@ -131,3 +132,4 @@ class ProductDetailSerializer(serializers.ModelSerializer):
 
     def get_seller_name(self, obj):
         return obj.seller.commercial_name if obj.seller else "Maison Modest"
+

@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query'
+import api from '../../lib/api'
 import { useSearchParams } from 'react-router-dom'
 import { ProductCard } from '../../components/product/ProductCard'
 import { useShopProducts, type ShopFilters } from '../../hooks/useShopProducts'
@@ -18,6 +20,13 @@ const ORDERINGS = [
 ]
 
 export function Shop() {
+  const { data: storesData } = useQuery({
+    queryKey: ['public-stores-filter'],
+    queryFn: async () => (await api.get('/stores/')).data,
+    staleTime: 5 * 60 * 1000,
+  })
+  const storesList: Array<{ slug: string; name: string }> = storesData?.results || []
+
   const [searchParams, setSearchParams] = useSearchParams()
 
   const filters: ShopFilters = {
@@ -27,6 +36,7 @@ export function Shop() {
     ordering: searchParams.get('ordering') || undefined,
     price_min: searchParams.get('price_min') || undefined,
     price_max: searchParams.get('price_max') || undefined,
+    seller: searchParams.get('seller') || undefined,
     page: searchParams.get('page') ? Number(searchParams.get('page')) : 1,
   }
 
@@ -80,7 +90,21 @@ export function Shop() {
             <div className="text-[10px] font-bold tracking-[.2em] uppercase text-accent-dark mb-3">
               Trier par
             </div>
-            <select
+            
+      <div className="mb-4">
+        <label className="block text-[10px] font-bold uppercase tracking-[.14em] text-muted mb-1.5">Vendeur / Boutique</label>
+        <select
+          value={filters.seller || ''}
+          onChange={(e) => setFilter('seller', e.target.value)}
+          className="h-11 px-3 border border-line bg-surface text-[13px] outline-none focus:border-accent min-w-[220px]"
+        >
+          <option value="">Tous les vendeurs</option>
+          {storesList.map((s) => (
+            <option key={s.slug} value={s.slug}>{s.name}</option>
+          ))}
+        </select>
+      </div>
+<select
               value={filters.ordering || ''}
               onChange={(e) => setFilter('ordering', e.target.value)}
               className="w-full border border-line bg-surface px-3 py-2 text-[12px] text-ink outline-none focus:border-accent"

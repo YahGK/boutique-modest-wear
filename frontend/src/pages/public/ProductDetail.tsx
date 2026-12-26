@@ -244,6 +244,27 @@ export function ProductDetailPage() {
             <h1 className="mt-2 mb-2 md:mb-2.5 font-display font-medium text-[28px] md:text-[34px] lg:text-[clamp(34px,4vw,48px)] leading-[1.1]">
               {product.name}
             </h1>
+          {product.seller_name && (
+            <div className="mt-4 p-4 border border-line bg-[#FCFBF8] flex items-center gap-3">
+              {product.seller_logo ? (
+                <img src={product.seller_logo} alt={product.seller_name} className="w-12 h-12 rounded-full object-cover border border-line" />
+              ) : (
+                <div className="w-12 h-12 rounded-full bg-[#1B2B22] text-[#C9A96E] flex items-center justify-center text-[13px] font-bold">
+                  {product.seller_name.slice(0, 2).toUpperCase()}
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="text-[10px] uppercase tracking-[.14em] text-muted font-bold mb-0.5">Vendu par</div>
+                <div className="text-[14px] font-semibold text-ink truncate">{product.seller_name}</div>
+                {product.seller_slug && (
+                  <Link to={`/boutiques/${product.seller_slug}`} className="text-[12px] text-accent-dark hover:underline">
+                    Voir la boutique
+                  </Link>
+                )}
+              </div>
+            </div>
+          )}
+
             <div className="text-[16px] md:text-[17px] font-bold my-3 md:my-4 flex items-baseline gap-2 flex-wrap">
               {price} FDJ
               {isPromo && (
