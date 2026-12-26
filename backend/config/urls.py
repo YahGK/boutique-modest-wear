@@ -1,3 +1,4 @@
+from apps.commissions.urls_ledger import urlpatterns as commission_ledger_urls
 from apps.commissions import views_ledger as _commission_ledger_views
 from django.contrib import admin
 from django.urls import path, include, re_path
@@ -124,8 +125,4 @@ if settings.DEBUG:
         #     - media/seller_documents/
     ]
 
-
-
-
-
-
+urlpatterns += commission_ledger_urls

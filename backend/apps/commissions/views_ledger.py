@@ -1,7 +1,5 @@
 from decimal import Decimal, ROUND_HALF_UP
-import os
-
-from django.conf import settings
+from collections import defaultdict
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -10,91 +8,74 @@ from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-
 from apps.commissions.models import CommissionProof, CommissionProofAllocation
 
 
-def D(val):
-    if val is None:
-        return Decimal("0")
+def D(v):
     try:
-        return Decimal(str(val))
+        return Decimal(str(v if v is not None else 0))
     except Exception:
         return Decimal("0")
 
 
-def r2(val):
-    return D(val).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+def r2(v):
+    return D(v).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
-def is_admin_user(user):
-    if not user or not getattr(user, "is_authenticated", False):
-        return False
+def is_admin(user):
     role = str(getattr(user, "role", "") or "").lower()
-    return role in ("admin", "manager", "super_admin") or bool(getattr(user, "is_staff", False))
+    return bool(getattr(user, "is_staff", False)) or role in ("admin", "manager", "super_admin")
 
 
-def fk_field(model, target_name):
+def fk_field(model, target):
     for f in model._meta.fields:
-        if f.is_relation and getattr(f.related_model, "__name__", "") == target_name:
-            return f
+        if f.is_relation and getattr(f.related_model, "__name__", "") == target:
+            return f.name
     return None
 
 
-def get_seller_profile_for_user(user):
+def seller_for_user(user):
     from apps.sellers.models import SellerProfile
     if not user:
         return None
-    u_fk = fk_field(SellerProfile, "User")
-    if u_fk:
-        sp = SellerProfile.objects.filter(**{u_fk.name: user}).first()
-        if sp:
-            return sp
-    return None
+    f = fk_field(SellerProfile, "User")
+    return SellerProfile.objects.filter(**{f: user}).first() if f else None
 
 
-def get_store_for_seller(seller):
+def store_for_seller(seller):
     from apps.stores.models import SellerStore
     if not seller:
         return None
-    s_fk = fk_field(SellerStore, "SellerProfile")
-    if s_fk:
-        st = SellerStore.objects.filter(**{s_fk.name: seller}).first()
+    f = fk_field(SellerStore, "SellerProfile")
+    if f:
+        st = SellerStore.objects.filter(**{f: seller}).first()
         if st:
             return st
-    # fallback slug / name
-    name = getattr(seller, "commercial_name", "") or ""
-    slug_try = name.strip().lower().replace(" ", "-")
-    return SellerStore.objects.filter(slug=slug_try).first()
+    name = (getattr(seller, "commercial_name", "") or "").strip().lower().replace(" ", "-")
+    return SellerStore.objects.filter(slug=name).first()
 
 
-def seller_display_info(seller):
-    store = get_store_for_seller(seller)
+def seller_info(seller):
+    store = store_for_seller(seller)
     user = getattr(seller, "user", None) if seller else None
-    full_name = ""
+    full = ""
     if user:
-        full_name = user.get_full_name() if hasattr(user, "get_full_name") else ""
-        if not full_name:
-            full_name = getattr(user, "email", "") or getattr(user, "username", "")
-    if not full_name:
-        full_name = getattr(seller, "manager_name", "") or getattr(seller, "commercial_name", "") or "Vendeur"
+        full = (user.get_full_name() if hasattr(user, "get_full_name") else "") or getattr(user, "email", "") or ""
+    full = full or getattr(seller, "manager_name", "") or getattr(seller, "commercial_name", "") or "Vendeur"
     logo = ""
-    if store and getattr(store, "logo", None):
-        try:
-            logo = store.logo.url
-        except Exception:
-            logo = ""
-    if not logo and seller and getattr(seller, "logo", None):
-        try:
-            logo = seller.logo.url
-        except Exception:
-            logo = ""
+    for obj in (store, seller):
+        img = getattr(obj, "logo", None) if obj else None
+        if img and not logo:
+            try:
+                logo = img.url
+            except Exception:
+                pass
     return {
         "seller_id": seller.id if seller else None,
         "store_id": store.id if store else None,
         "store_slug": getattr(store, "slug", "") if store else "",
         "commercial_name": getattr(seller, "commercial_name", "") if seller else "Boutique",
-        "manager_name": full_name,
+        "manager_name": full,
         "email": getattr(user, "email", "") if user else "",
         "phone": getattr(seller, "phone", "") if seller else "",
         "city": getattr(seller, "city", "") if seller else "",
@@ -103,7 +84,7 @@ def seller_display_info(seller):
     }
 
 
-def product_image_url(product):
+def prod_image(product):
     if not product:
         return ""
     img = getattr(product, "image", None)
@@ -112,11 +93,11 @@ def product_image_url(product):
             return img.url
         except Exception:
             pass
-    for rel_name in ("images", "product_images"):
-        rel = getattr(product, rel_name, None)
-        if rel is not None:
+    for rel in ("images", "product_images"):
+        m = getattr(product, rel, None)
+        if m is not None:
             try:
-                first = rel.all().first()
+                first = m.all().first()
                 if first and getattr(first, "image", None):
                     return first.image.url
             except Exception:
@@ -124,432 +105,395 @@ def product_image_url(product):
     return ""
 
 
-def default_commission_rate(seller=None):
-    try:
-        from apps.commissions.models import CommissionRule
-    except Exception:
-        return Decimal("10.00")
+def rate_for(seller):
+    from apps.commissions.models import CommissionRule
     rules = list(CommissionRule.objects.all())
     if not rules:
         return Decimal("10.00")
-    # Chercher regle active / par defaut / seller
     chosen = None
     for r in rules:
-        is_act = getattr(r, "is_active", None)
-        if is_act is False:
-            continue
-        for fname in ("seller", "seller_profile"):
-            if hasattr(r, fname):
-                val = getattr(r, fname)
-                if val is not None and seller is not None and getattr(val, "id", None) == getattr(seller, "id", None):
-                    chosen = r
-                    break
+        for fn in ("seller", "seller_profile"):
+            v = getattr(r, fn, None)
+            if v is not None and seller and getattr(v, "id", None) == seller.id:
+                chosen = r
+                break
         if chosen:
             break
         if getattr(r, "is_default", False):
             chosen = r
             break
-    if not chosen:
-        chosen = rules[0]
-    for attr in ("rate", "percentage", "commission_rate", "value"):
-        if hasattr(chosen, attr):
-            val = getattr(chosen, attr)
-            if val is not None:
-                return D(val)
+    chosen = chosen or rules[0]
+    for a in ("rate", "percentage", "commission_rate", "value"):
+        val = getattr(chosen, a, None)
+        if val is not None:
+            return D(val)
     return Decimal("10.00")
 
 
-def serialize_proof(proof):
-    seller = proof.seller
-    s_info = seller_display_info(seller)
-    allocs = []
-    for a in proof.allocations.all():
-        allocs.append({
+def ser_proof(p):
+    info = seller_info(p.seller)
+    return {
+        "id": p.id,
+        "seller_id": p.seller_id,
+        "store_id": info["store_id"],
+        "commercial_name": info["commercial_name"],
+        "manager_name": info["manager_name"],
+        "logo": info["logo"],
+        "amount_declared": float(r2(p.amount_declared)),
+        "payment_method": p.payment_method,
+        "transaction_reference": p.transaction_reference,
+        "note": p.note,
+        "status": p.status,
+        "status_label": p.get_status_display() if hasattr(p, "get_status_display") else p.status,
+        "rejection_reason": p.rejection_reason,
+        "reviewed_by": getattr(p.reviewed_by, "email", "") if p.reviewed_by else "",
+        "reviewed_at": p.reviewed_at.isoformat() if p.reviewed_at else None,
+        "created_at": p.created_at.isoformat() if p.created_at else None,
+        "has_file": bool(p.proof_file),
+        "file_url": f"/api/admin/commissions/proofs/{p.id}/file/",
+        "allocations": [{
             "id": a.id,
             "order_item_id": a.order_item_id,
             "sub_order_id": a.sub_order_id,
             "order_number": a.order_number,
             "product_name": a.product_name,
             "allocated_amount": float(r2(a.allocated_amount)),
-        })
-    try:
-        reviewed_at = proof.reviewed_at.isoformat() if proof.reviewed_at else None
-    except Exception:
-        reviewed_at = None
-    try:
-        created_at = proof.created_at.isoformat() if proof.created_at else None
-    except Exception:
-        created_at = None
-    return {
-        "id": proof.id,
-        "seller_id": seller.id if seller else None,
-        "store_id": s_info["store_id"],
-        "commercial_name": s_info["commercial_name"],
-        "manager_name": s_info["manager_name"],
-        "logo": s_info["logo"],
-        "amount_declared": float(r2(proof.amount_declared)),
-        "payment_method": proof.payment_method,
-        "transaction_reference": proof.transaction_reference,
-        "note": proof.note,
-        "status": proof.status,
-        "status_label": proof.get_status_display() if hasattr(proof, "get_status_display") else proof.status,
-        "rejection_reason": proof.rejection_reason,
-        "reviewed_by": getattr(proof.reviewed_by, "email", "") if proof.reviewed_by else "",
-        "reviewed_at": reviewed_at,
-        "created_at": created_at,
-        "has_file": bool(proof.proof_file),
-        "file_url": f"/api/admin/commissions/proofs/{proof.id}/file/",
-        "allocations": allocs,
+        } for a in p.allocations.all()],
     }
 
 
-def collect_ledger_rows(seller=None):
-    from apps.orders.models import OrderItem
-    try:
-        from apps.orders.models import SubOrder
-    except Exception:
-        SubOrder = None
-    try:
-        from apps.orders.models import Order
-    except Exception:
-        Order = None
-    try:
-        from apps.products.models import Product
-    except Exception:
-        Product = None
+def ledger_rows(seller=None):
+    from apps.orders.models import OrderItem, SubOrder
+    item_sub = fk_field(OrderItem, "SubOrder")
+    item_ord = fk_field(OrderItem, "Order")
+    item_prod = fk_field(OrderItem, "Product")
+    sub_ord = fk_field(SubOrder, "Order")
+    sub_seller = fk_field(SubOrder, "SellerProfile") or fk_field(SubOrder, "User")
 
-    item_sub_fk = fk_field(OrderItem, "SubOrder")
-    item_order_fk = fk_field(OrderItem, "Order")
-    item_prod_fk = fk_field(OrderItem, "Product")
-    sub_order_fk = fk_field(SubOrder, "Order") if SubOrder else None
-    sub_seller_fk = None
-    if SubOrder:
-        for cand in ("SellerProfile", "User"):
-            f = fk_field(SubOrder, cand)
-            if f:
-                sub_seller_fk = f
-                break
+    items = list(OrderItem.objects.all().order_by("-id"))
+    sub_items = defaultdict(list)
+    sub_total_line = defaultdict(lambda: Decimal("0"))
+    if item_sub:
+        for it in items:
+            sub = getattr(it, item_sub, None)
+            if sub is not None:
+                sub_items[sub.id].append(it)
+                line = D(getattr(it, "line_total", 0) or 0)
+                if not line:
+                    line = D(getattr(it, "unit_price", 0) or 0) * Decimal(int(getattr(it, "quantity", 1) or 1))
+                sub_total_line[sub.id] += line
 
-    # Prefetch allocations par proof
-    allocs = list(CommissionProofAllocation.objects.select_related("proof", "proof__seller").all())
-    allocs_by_item = {}
-    allocs_by_sub = {}
-    allocs_by_order = {}
-    for a in allocs:
+    sub_comm = {}
+    for sub in SubOrder.objects.all():
+        val = getattr(sub, "commission_total", None)
+        if val is not None and D(val) > 0:
+            sub_comm[sub.id] = D(val)
+
+    try:
+        from apps.commissions.models import Commission
+        comm_sub_fk = fk_field(Commission, "SubOrder")
+        comm_ord_fk = fk_field(Commission, "Order")
+        amount_fields = [a for a in ("amount", "commission_amount", "montant") if hasattr(Commission, a)]
+        for c in Commission.objects.all():
+            amt = None
+            for af in amount_fields:
+                v = getattr(c, af, None)
+                if v is not None:
+                    amt = D(v)
+                    break
+            if amt is None:
+                continue
+            if comm_sub_fk:
+                sub = getattr(c, comm_sub_fk, None)
+                if sub and sub.id not in sub_comm:
+                    sub_comm[sub.id] = amt
+            elif comm_ord_fk:
+                order = getattr(c, comm_ord_fk, None)
+                if order:
+                    subs = list(SubOrder.objects.filter(**{sub_ord: order})) if sub_ord else []
+                    if subs:
+                        share = amt / Decimal(len(subs))
+                        for sub in subs:
+                            if sub.id not in sub_comm:
+                                sub_comm[sub.id] = share
+    except Exception:
+        pass
+
+    all_allocs = list(CommissionProofAllocation.objects.select_related("proof").all())
+    by_item = defaultdict(list)
+    for a in all_allocs:
         if a.order_item_id:
-            allocs_by_item.setdefault(a.order_item_id, []).append(a)
-        if a.sub_order_id:
-            allocs_by_sub.setdefault(a.sub_order_id, []).append(a)
-        if a.order_number:
-            allocs_by_order.setdefault(a.order_number, []).append(a)
+            by_item[a.order_item_id].append(a)
 
-    excluded_order_statuses = {"annulee", "remboursee", "en_attente_paiement", "preuve_envoyee"}
-    excluded_sub_statuses = {"annulee", "remboursee"}
+    excluded_o = {"annulee", "remboursee", "en_attente_paiement", "preuve_envoyee"}
+    excluded_s = {"annulee", "remboursee"}
+    def_rate = rate_for(seller)
+    out = []
 
-    default_rate = default_commission_rate(seller)
-    rows = []
-
-    qs = OrderItem.objects.all().order_by("-id")
-    for it in qs:
-        sub = getattr(it, item_sub_fk.name, None) if item_sub_fk else None
+    for it in items:
+        sub = getattr(it, item_sub, None) if item_sub else None
         order = None
-        if sub and sub_order_fk:
-            order = getattr(sub, sub_order_fk.name, None)
-        if order is None and item_order_fk:
-            order = getattr(it, item_order_fk.name, None)
+        if sub and sub_ord:
+            order = getattr(sub, sub_ord, None)
+        if order is None and item_ord:
+            order = getattr(it, item_ord, None)
 
-        # Statuts eligibility
         order_status = str(getattr(order, "status", "") or "").lower()
         sub_status = str(getattr(sub, "status", "") or "").lower()
-        if order_status in excluded_order_statuses:
-            continue
-        if sub_status in excluded_sub_statuses:
+        if order_status in excluded_o or sub_status in excluded_s:
             continue
 
-        # Seller
-        row_seller = None
-        if sub and sub_seller_fk:
-            cand = getattr(sub, sub_seller_fk.name, None)
+        rseller = None
+        if sub and sub_seller:
+            cand = getattr(sub, sub_seller, None)
             if cand is not None:
-                if getattr(cand, "_meta", None) and cand._meta.model_name == "sellerprofile":
-                    row_seller = cand
-                else:
-                    row_seller = get_seller_profile_for_user(cand)
-        product = getattr(it, item_prod_fk.name, None) if item_prod_fk else None
-        if not row_seller and product:
-            p_seller = getattr(product, "seller", None)
-            if p_seller is not None:
-                if getattr(p_seller, "_meta", None) and p_seller._meta.model_name == "sellerprofile":
-                    row_seller = p_seller
-                else:
-                    row_seller = get_seller_profile_for_user(p_seller)
-        if seller is not None and row_seller is not None and row_seller.id != seller.id:
+                rseller = cand if getattr(getattr(cand, "_meta", None), "model_name", "") == "sellerprofile" else seller_for_user(cand)
+        product = getattr(it, item_prod, None) if item_prod else None
+        if not rseller and product:
+            ps = getattr(product, "seller", None)
+            if ps is not None:
+                rseller = ps if getattr(getattr(ps, "_meta", None), "model_name", "") == "sellerprofile" else seller_for_user(ps)
+
+        if rseller is None:
+            continue
+        if seller is not None and rseller.id != seller.id:
             continue
 
-        # Infos vente
         qty = int(getattr(it, "quantity", 1) or 1)
-        unit_price = D(getattr(it, "unit_price", 0) or 0)
-        if not unit_price and product:
-            unit_price = D(getattr(product, "promo_price", None) or getattr(product, "base_price", 0) or 0)
-        line_total = D(getattr(it, "line_total", 0) or 0)
-        if not line_total:
-            line_total = unit_price * Decimal(qty)
+        unit = D(getattr(it, "unit_price", 0) or 0)
+        line = D(getattr(it, "line_total", 0) or 0)
+        if not line:
+            line = unit * Decimal(qty)
+        if not unit and product:
+            unit = D(getattr(product, "promo_price", None) or getattr(product, "base_price", 0) or 0)
 
-        prod_name = getattr(product, "name", "") if product else (getattr(it, "product_name", "") or "Produit")
-        prod_img = product_image_url(product)
-        order_num = str(getattr(order, "number", "") or getattr(order, "order_number", "") or (f"CMD-{order.id}" if order else f"ITEM-{it.id}"))
-        order_date = getattr(order, "created_at", None) or getattr(order, "created", None) or getattr(it, "created_at", None)
-        date_str = order_date.isoformat() if hasattr(order_date, "isoformat") else ""
-
-        # Taux : chercher Commission existante par SubOrder/Order si disponible
-        rate = default_rate
-        commission_amount = r2(line_total * rate / Decimal("100"))
-
-        try:
-            from apps.commissions.models import Commission
-            comm_q = None
-            for f in Commission._meta.fields:
-                if not f.is_relation:
-                    continue
-                rn = getattr(f.related_model, "__name__", "")
-                if rn == "SubOrder" and sub:
-                    comm_q = Commission.objects.filter(**{f.name: sub}).first()
-                elif rn == "Order" and order and comm_q is None:
-                    comm_q = Commission.objects.filter(**{f.name: order}).first()
-                elif rn == "SellerProfile" and row_seller and comm_q is None:
-                    comm_q = Commission.objects.filter(**{f.name: row_seller}).first()
-                if comm_q:
-                    break
-            if comm_q:
-                for rf in ("rate", "percentage", "commission_rate"):
-                    if hasattr(comm_q, rf) and getattr(comm_q, rf) is not None:
-                        rate = D(getattr(comm_q, rf))
-                        commission_amount = r2(line_total * rate / Decimal("100"))
-                        break
-                for af in ("amount", "commission_amount", "montant"):
-                    if hasattr(comm_q, af) and getattr(comm_q, af) is not None and commission_amount == 0:
-                        commission_amount = r2(getattr(comm_q, af))
-                        break
-        except Exception:
-            pass
-
-        # Allocations correspondantes
-        item_allocs = list(allocs_by_item.get(it.id, []))
-        if not item_allocs and sub and getattr(sub, "id", None) in allocs_by_sub:
-            # Repartition proportionnelle si une preuve couvre tout le sub_order sans detail item
-            sub_allocs = allocs_by_sub[sub.id]
-            # On ne repartit que si un seul item ou proportion simple
-            total_sub_alloc = sum((D(a.allocated_amount) for a in sub_allocs), Decimal("0"))
-            if total_sub_alloc > 0:
-                # attribuer proportionnellement a la ligne
-                fake_amount = r2(total_sub_alloc * (line_total / max(D(getattr(sub, "subtotal", 0) or line_total), Decimal("1")))) if getattr(sub, "subtotal", 0) else r2(total_sub_alloc)
-                paid_amount = fake_amount if sub_allocs[0].proof.status in ("payee", "partiellement_payee") else Decimal("0")
-                latest_proof = sub_allocs[0].proof
-            else:
-                paid_amount = Decimal("0")
-                latest_proof = None
+        rate = def_rate
+        if sub and sub.id in sub_comm and sub_total_line.get(sub.id, Decimal("0")) > 0:
+            comm = r2(sub_comm[sub.id] * (line / sub_total_line[sub.id]))
         else:
-            paid_amount = Decimal("0")
-            latest_proof = None
-            for a in sorted(item_allocs, key=lambda x: (x.proof.created_at, x.id)):
-                if a.proof.status in ("payee", "partiellement_payee"):
-                    paid_amount += D(a.allocated_amount)
-                latest_proof = a.proof
+            comm = r2(line * rate / Decimal("100"))
 
-        paid_amount = r2(paid_amount)
-        remaining = r2(max(commission_amount - paid_amount, Decimal("0")))
+        paid = Decimal("0")
+        last_p = None
+        for a in sorted(by_item.get(it.id, []), key=lambda x: (x.proof.created_at, x.id)):
+            if a.proof.status in ("payee", "partiellement_payee"):
+                paid += D(a.allocated_amount)
+            last_p = a.proof
+        paid = r2(min(paid, comm))
+        rem = r2(max(comm - paid, Decimal("0")))
 
-        if paid_amount > 0 and remaining <= Decimal("0.01"):
-            row_status = "payee"
-        elif paid_amount > 0:
-            row_status = "partiellement_payee"
-        elif latest_proof and latest_proof.status == "refusee":
-            row_status = "refusee"
-        elif latest_proof and latest_proof.status == "preuve_recue":
-            row_status = "preuve_recue"
+        if paid > 0 and rem <= Decimal("0.01"):
+            st = "payee"
+        elif paid > 0:
+            st = "partiellement_payee"
+        elif last_p and last_p.status == "refusee":
+            st = "refusee"
+        elif last_p and last_p.status == "preuve_recue":
+            st = "preuve_recue"
         else:
-            row_status = "non_envoyee"
+            st = "non_envoyee"
 
-        proof_sent = latest_proof is not None
-        proof_sent_at = latest_proof.created_at.isoformat() if (latest_proof and latest_proof.created_at) else ""
-        proof_obj = serialize_proof(latest_proof) if latest_proof else None
+        info = seller_info(rseller)
+        pname = getattr(product, "name", "") if product else (getattr(it, "product_name", "") or "Produit")
+        onum = str(getattr(order, "number", "") or getattr(order, "order_number", "") or (f"CMD-{order.id}" if order else f"ITEM-{it.id}"))
+        odate = getattr(order, "created_at", None) or getattr(it, "created_at", None)
 
-        s_info = seller_display_info(row_seller) if row_seller else {
-            "seller_id": None,
-            "store_id": None,
-            "store_slug": "",
-            "commercial_name": "Boutique",
-            "manager_name": "Vendeur",
-            "logo": "",
-        }
-
-        rows.append({
-            "id": f"{it.id}",
+        out.append({
+            "id": str(it.id),
             "order_item_id": it.id,
             "sub_order_id": sub.id if sub else None,
-            "date_sale": date_str,
-            "date_sale_display": order_date.strftime("%d/%m/%Y") if hasattr(order_date, "strftime") else "—",
-            "commercial_name": s_info["commercial_name"],
-            "store_slug": s_info["store_slug"],
-            "logo": s_info["logo"],
-            "product_name": prod_name,
-            "product_image": prod_img,
-            "order_number": order_num,
+            "date_sale": odate.isoformat() if hasattr(odate, "isoformat") else "",
+            "date_sale_display": odate.strftime("%d/%m/%Y") if hasattr(odate, "strftime") else "—",
+            "commercial_name": info["commercial_name"],
+            "store_slug": info["store_slug"],
+            "logo": info["logo"],
+            "product_name": pname,
+            "product_image": prod_image(product),
+            "order_number": onum,
             "quantity": qty,
-            "unit_price": float(r2(unit_price)),
-            "line_total": float(r2(line_total)),
+            "unit_price": float(r2(unit)),
+            "line_total": float(r2(line)),
             "commission_rate": float(r2(rate)),
-            "commission_amount": float(r2(commission_amount)),
-            "paid_amount": float(paid_amount),
-            "remaining_amount": float(remaining),
-            "proof_sent": proof_sent,
-            "proof_sent_at": proof_sent_at,
-            "proof_sent_at_display": latest_proof.created_at.strftime("%d/%m/%Y") if (latest_proof and latest_proof.created_at) else "",
-            "proof": proof_obj,
-            "status": row_status,
+            "commission_amount": float(r2(comm)),
+            "paid_amount": float(paid),
+            "remaining_amount": float(rem),
+            "proof_sent": last_p is not None,
+            "proof_sent_at": last_p.created_at.isoformat() if (last_p and last_p.created_at) else "",
+            "proof_sent_at_display": last_p.created_at.strftime("%d/%m/%Y") if (last_p and last_p.created_at) else "",
+            "proof": ser_proof(last_p) if last_p else None,
+            "status": st,
         })
 
-    rows.sort(key=lambda x: (x["date_sale"] or "", x["order_item_id"]), reverse=True)
-    return rows
+    out.sort(key=lambda x: (x["date_sale"] or "", x["order_item_id"]), reverse=True)
+    return out
 
 
-def build_seller_summary(seller, rows):
-    info = seller_display_info(seller) if seller else {}
-    sales_count = len(rows)
-    revenue = sum((D(r["line_total"]) for r in rows), Decimal("0"))
-    comm_total = sum((D(r["commission_amount"]) for r in rows), Decimal("0"))
-    paid_total = sum((D(r["paid_amount"]) for r in rows), Decimal("0"))
-    remaining_total = sum((D(r["remaining_amount"]) for r in rows), Decimal("0"))
-    pending_proofs = sum(1 for r in rows if r["status"] == "preuve_recue")
-    avg_rate = default_commission_rate(seller)
+def daily_summary(rows):
+    by_date = defaultdict(lambda: {
+        "commission_total": Decimal("0"),
+        "paid_total": Decimal("0"),
+        "remaining_total": Decimal("0"),
+        "sales_count": 0,
+        "order_numbers": set(),
+    })
+    for r in rows:
+        d = (r.get("date_sale") or "")[:10] or "unknown"
+        by_date[d]["commission_total"] += D(r["commission_amount"])
+        by_date[d]["paid_total"] += D(r["paid_amount"])
+        by_date[d]["remaining_total"] += D(r["remaining_amount"])
+        by_date[d]["sales_count"] += 1
+        if r.get("order_number"):
+            by_date[d]["order_numbers"].add(r["order_number"])
+    out = []
+    for d in sorted(by_date.keys(), reverse=True):
+        v = by_date[d]
+        parts = d.split("-")
+        display = f"{parts[2]}/{parts[1]}/{parts[0]}" if len(parts) == 3 else d
+        out.append({
+            "date": d,
+            "date_display": display,
+            "commission_total": float(r2(v["commission_total"])),
+            "paid_total": float(r2(v["paid_total"])),
+            "remaining_total": float(r2(v["remaining_total"])),
+            "sales_count": v["sales_count"],
+            "order_numbers": sorted(list(v["order_numbers"])),
+        })
+    return out
+
+
+def summary(seller, rows):
+    info = seller_info(seller) if seller else {}
     return {
         **info,
-        "sales_count": sales_count,
-        "revenue_total": float(r2(revenue)),
-        "commission_total": float(r2(comm_total)),
-        "paid_total": float(r2(paid_total)),
-        "remaining_total": float(r2(remaining_total)),
-        "pending_proofs_count": pending_proofs,
-        "average_rate": float(r2(avg_rate)),
+        "sales_count": len(rows),
+        "revenue_total": float(r2(sum((D(r["line_total"]) for r in rows), Decimal("0")))),
+        "commission_total": float(r2(sum((D(r["commission_amount"]) for r in rows), Decimal("0")))),
+        "paid_total": float(r2(sum((D(r["paid_amount"]) for r in rows), Decimal("0")))),
+        "remaining_total": float(r2(sum((D(r["remaining_amount"]) for r in rows), Decimal("0")))),
+        "pending_proofs_count": sum(1 for r in rows if r["status"] == "preuve_recue"),
+        "average_rate": float(r2(rate_for(seller))),
     }
 
 
-def allocate_proof_amount(proof, items_rows, amount):
-    # items_rows: liste de dicts rows (ayant order_item_id, commission_amount, remaining_amount...)
-    # Repartit amount sur les commissions des ventes couvertes, sans depasser commission_amount
-    total_available = sum((D(r["commission_amount"]) for r in items_rows), Decimal("0"))
-    if not items_rows or total_available <= 0:
+def allocate(proof, rows, amount):
+    if not rows:
         return
-    amount = r2(amount)
-    remaining_to_allocate = amount
-    if amount >= total_available:
-        # tout est couvert
-        for r in items_rows:
+    rem = r2(amount)
+    ordered = sorted(rows, key=lambda x: x["order_item_id"])
+    for r in ordered:
+        if rem <= Decimal("0.01"):
+            break
+        due = D(r["remaining_amount"])
+        take = r2(due if due <= rem else rem)
+        if take > 0:
             CommissionProofAllocation.objects.create(
                 proof=proof,
                 order_item_id=r["order_item_id"],
                 sub_order_id=r.get("sub_order_id"),
                 order_number=r["order_number"],
                 product_name=r["product_name"],
-                allocated_amount=r2(D(r["commission_amount"])),
+                allocated_amount=take,
             )
-        return
-    # repartition proportionnelle
-    for idx, r in enumerate(items_rows):
-        if idx == len(items_rows) - 1:
-            share = remaining_to_allocate
-        else:
-            share = r2(amount * (D(r["commission_amount"]) / total_available))
-            if share > remaining_to_allocate:
-                share = remaining_to_allocate
-        remaining_to_allocate = r2(remaining_to_allocate - share)
-        CommissionProofAllocation.objects.create(
-            proof=proof,
-            order_item_id=r["order_item_id"],
-            sub_order_id=r.get("sub_order_id"),
-            order_number=r["order_number"],
-            product_name=r["product_name"],
-            allocated_amount=share,
-        )
+            rem = r2(rem - take)
 
 
-class AdminCommissionLedgerOverviewView(APIView):
-    permission_classes = [IsAuthenticated]
+def make_proof(request, seller):
+    rows = ledger_rows(seller)
+    unpaid = [r for r in rows if r["remaining_amount"] > 0.01]
 
-    def get(self, request):
-        if not is_admin_user(request.user):
-            return Response({"detail": "Acces refuse."}, status=status.HTTP_403_FORBIDDEN)
+    single = request.data.get("order_item_id")
+    raw_ids = request.data.get("order_item_ids")
 
-        from apps.sellers.models import SellerProfile
-        all_rows = collect_ledger_rows(seller=None)
-        by_seller = {}
-        for r in all_rows:
-            # retrouver seller_id via seller profile? on utilise commercial_name en fallback
-            pass
+    if single:
+        target = [r for r in unpaid if str(r["order_item_id"]) == str(single)]
+        if not target:
+            raise ValueError("Vente introuvable ou commission déjà réglée.")
+    elif raw_ids is not None:
+        import json
+        try:
+            ids = json.loads(raw_ids) if isinstance(raw_ids, str) else list(raw_ids)
+        except Exception:
+            ids = [x.strip() for x in str(raw_ids).split(",") if x.strip()]
+        if not ids:
+            raise ValueError("Aucune vente sélectionnée.")
+        ids_set = set(str(x) for x in ids)
+        target = [r for r in unpaid if str(r["order_item_id"]) in ids_set]
+        if not target:
+            raise ValueError("Les ventes sélectionnées sont déjà réglées ou introuvables.")
+    else:
+        target = unpaid
+        if not target:
+            raise ValueError("Aucune commission à régler.")
 
-        sellers = []
-        for sp in SellerProfile.objects.all().order_by("commercial_name"):
-            s_rows = collect_ledger_rows(seller=sp)
-            summary = build_seller_summary(sp, s_rows)
-            if summary["sales_count"] > 0 or True:
-                sellers.append(summary)
+    total_rem = sum((D(r["remaining_amount"]) for r in target), Decimal("0"))
+    amount = D(request.data.get("amount_declared") or 0)
+    if amount <= 0:
+        amount = total_rem
+    if amount > total_rem + Decimal("0.01"):
+        raise ValueError(f"Le montant déclaré dépasse le reste dû ({r2(total_rem)} FDJ).")
 
-        return Response({"sellers": sellers})
+    proof = CommissionProof.objects.create(
+        seller=seller,
+        store=store_for_seller(seller),
+        amount_declared=r2(amount),
+        payment_method=(request.data.get("payment_method") or "").strip(),
+        transaction_reference=(request.data.get("transaction_reference") or "").strip(),
+        note=(request.data.get("note") or "").strip(),
+        proof_file=request.FILES.get("proof_file"),
+        status=CommissionProof.Status.RECEIVED,
+    )
+    allocate(proof, target, amount)
+    return proof
 
 
 class AdminCommissionLedgerView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        if not is_admin_user(request.user):
-            return Response({"detail": "Acces refuse."}, status=status.HTTP_403_FORBIDDEN)
-
+        if not is_admin(request.user):
+            return Response({"detail": "Accès refusé."}, status=403)
         from apps.sellers.models import SellerProfile
-
-        seller_id = request.query_params.get("seller_id")
-        product_q = (request.query_params.get("product") or "").strip().lower()
-        order_q = (request.query_params.get("order") or "").strip().lower()
-        date_from = (request.query_params.get("date_from") or "").strip()
-        date_to = (request.query_params.get("date_to") or "").strip()
-        status_q = (request.query_params.get("status") or "").strip().lower()
-        unpaid_only = str(request.query_params.get("unpaid_only") or "").lower() in ("1", "true", "yes")
 
         sellers = []
         for sp in SellerProfile.objects.all().order_by("commercial_name"):
-            s_rows_all = collect_ledger_rows(seller=sp)
-            if s_rows_all or not sellers:
-                sellers.append(build_seller_summary(sp, s_rows_all))
+            sellers.append(summary(sp, ledger_rows(sp)))
 
-        seller = None
-        if seller_id:
-            seller = SellerProfile.objects.filter(pk=seller_id).first()
+        qp = request.query_params
+        sid = qp.get("seller_id")
+        seller = SellerProfile.objects.filter(pk=sid).first() if sid else None
         if not seller and sellers:
-            # choisir premier vendeur ayant des ventes, sinon premier
-            first_id = sellers[0].get("seller_id")
+            fid = sellers[0]["seller_id"]
             for s in sellers:
-                if s.get("sales_count", 0) > 0:
-                    first_id = s.get("seller_id")
+                if s["sales_count"] > 0:
+                    fid = s["seller_id"]
                     break
-            seller = SellerProfile.objects.filter(pk=first_id).first() if first_id else None
+            seller = SellerProfile.objects.filter(pk=fid).first() if fid else None
 
-        all_rows = collect_ledger_rows(seller=seller) if seller else []
+        all_rows = ledger_rows(seller) if seller else []
         rows = []
+        pq = (qp.get("product") or "").strip().lower()
+        oq = (qp.get("order") or "").strip().lower()
+        df = (qp.get("date_from") or "").strip()
+        dt = (qp.get("date_to") or "").strip()
+        sq = (qp.get("status") or "").strip().lower()
+        unpaid_only = str(qp.get("unpaid_only") or "").lower() in ("1", "true", "yes")
+
         for r in all_rows:
-            if product_q and product_q not in (r["product_name"] or "").lower():
+            if pq and pq not in r["product_name"].lower():
                 continue
-            if order_q and order_q not in (r["order_number"] or "").lower():
+            if oq and oq not in r["order_number"].lower():
                 continue
-            if date_from and (r["date_sale"][:10] < date_from):
+            if df and r["date_sale"][:10] < df:
                 continue
-            if date_to and (r["date_sale"][:10] > date_to):
+            if dt and r["date_sale"][:10] > dt:
                 continue
-            if status_q and r["status"] != status_q:
+            if sq and r["status"] != sq:
                 continue
             if unpaid_only and r["remaining_amount"] <= 0.01:
                 continue
             rows.append(r)
 
-        summary = build_seller_summary(seller, all_rows) if seller else {
+        summ = summary(seller, all_rows) if seller else {
             "seller_id": None,
             "commercial_name": "Toutes les boutiques",
             "manager_name": "",
@@ -559,20 +503,39 @@ class AdminCommissionLedgerView(APIView):
             "paid_total": float(r2(sum((D(r["paid_amount"]) for r in all_rows), Decimal("0")))),
             "remaining_total": float(r2(sum((D(r["remaining_amount"]) for r in all_rows), Decimal("0")))),
             "pending_proofs_count": sum(1 for r in all_rows if r["status"] == "preuve_recue"),
-            "average_rate": float(default_commission_rate(None)),
+            "average_rate": float(r2(rate_for(None))),
         }
 
-        proofs_qs = CommissionProof.objects.select_related("seller", "store", "reviewed_by").prefetch_related("allocations")
+        qs = CommissionProof.objects.select_related("seller", "store", "reviewed_by").prefetch_related("allocations")
         if seller:
-            proofs_qs = proofs_qs.filter(seller=seller)
-        history = [serialize_proof(p) for p in proofs_qs.order_by("-created_at")[:200]]
+            qs = qs.filter(seller=seller)
+        hist = [ser_proof(p) for p in qs.order_by("-created_at")[:200]]
 
         return Response({
             "sellers": sellers,
-            "seller_summary": summary,
+            "seller_summary": summ,
             "rows": rows,
-            "history": history,
+            "history": hist,
             "total_rows": len(rows),
+            "daily": daily_summary(rows),
+        })
+
+
+class SellerCommissionLedgerView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        seller = seller_for_user(request.user)
+        if not seller:
+            return Response({"detail": "Profil vendeur introuvable."}, status=403)
+        rows = ledger_rows(seller)
+        qs = CommissionProof.objects.filter(seller=seller).select_related("reviewed_by").prefetch_related("allocations")
+        hist = [ser_proof(p) for p in qs.order_by("-created_at")[:100]]
+        return Response({
+            "seller_summary": summary(seller, rows),
+            "rows": rows,
+            "history": hist,
+            "daily": daily_summary(rows),
         })
 
 
@@ -581,120 +544,17 @@ class AdminCommissionProofCreateView(APIView):
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def post(self, request):
-        if not is_admin_user(request.user):
-            return Response({"detail": "Acces refuse."}, status=status.HTTP_403_FORBIDDEN)
-
+        if not is_admin(request.user):
+            return Response({"detail": "Accès refusé."}, status=403)
         from apps.sellers.models import SellerProfile
-        seller_id = request.data.get("seller_id")
-        seller = SellerProfile.objects.filter(pk=seller_id).first()
+        seller = SellerProfile.objects.filter(pk=request.data.get("seller_id")).first()
         if not seller:
-            return Response({"detail": "Vendeur introuvable."}, status=status.HTTP_400_BAD_REQUEST)
-
-        amount = D(request.data.get("amount_declared") or 0)
-        payment_method = (request.data.get("payment_method") or "").strip()
-        transaction_reference = (request.data.get("transaction_reference") or "").strip()
-        note = (request.data.get("note") or "").strip()
-        proof_file = request.FILES.get("proof_file")
-
-        order_item_ids = request.data.get("order_item_ids")
-        if isinstance(order_item_ids, str):
-            try:
-                import json
-                order_item_ids = json.loads(order_item_ids)
-            except Exception:
-                order_item_ids = [x.strip() for x in order_item_ids.split(",") if x.strip()]
-        if order_item_ids and not isinstance(order_item_ids, list):
-            order_item_ids = [order_item_ids]
-        order_item_ids = set(int(x) for x in (order_item_ids or []))
-
-        proof = CommissionProof.objects.create(
-            seller=seller,
-            store=get_store_for_seller(seller),
-            amount_declared=amount,
-            payment_method=payment_method,
-            transaction_reference=transaction_reference,
-            note=note,
-            proof_file=proof_file,
-            status=CommissionProof.Status.RECEIVED,
-        )
-
-        seller_rows = collect_ledger_rows(seller=seller)
-        if order_item_ids:
-            covered = [r for r in seller_rows if r["order_item_id"] in order_item_ids]
-        else:
-            covered = [r for r in seller_rows if r["remaining_amount"] > 0.01]
-        if not covered and seller_rows:
-            covered = seller_rows[:5]
-        allocate_proof_amount(proof, covered, amount or sum((D(r["commission_amount"]) for r in covered), Decimal("0")))
-        return Response(serialize_proof(proof), status=status.HTTP_201_CREATED)
-
-
-class AdminCommissionProofAcceptView(APIView):
-    permission_classes = [IsAuthenticated]
-
-    def post(self, request, pk):
-        if not is_admin_user(request.user):
-            return Response({"detail": "Acces refuse."}, status=status.HTTP_403_FORBIDDEN)
-        proof = get_object_or_404(CommissionProof, pk=pk)
-        if proof.status in (CommissionProof.Status.PAID, CommissionProof.Status.PARTIAL):
-            return Response({"detail": "Cette preuve est deja validee."}, status=status.HTTP_400_BAD_REQUEST)
-
-        if not proof.allocations.exists():
-            seller_rows = collect_ledger_rows(seller=proof.seller)
-            covered = [r for r in seller_rows if r["remaining_amount"] > 0.01]
-            allocate_proof_amount(proof, covered, proof.amount_declared)
-
-        total_covered = Decimal("0")
-        for a in proof.allocations.all():
-            # retrouver commission de la ligne
-            pass
-        # determiner payee vs partielle
-        seller_rows = collect_ledger_rows(seller=proof.seller)
-        alloc_item_ids = set(a.order_item_id for a in proof.allocations.all() if a.order_item_id)
-        covered_rows = [r for r in seller_rows if r["order_item_id"] in alloc_item_ids]
-        total_due = sum((D(r["commission_amount"]) for r in covered_rows), Decimal("0"))
-        total_alloc = sum((D(a.allocated_amount) for a in proof.allocations.all()), Decimal("0"))
-
-        proof.status = CommissionProof.Status.PAID if (total_alloc >= total_due - Decimal("0.01")) else CommissionProof.Status.PARTIAL
-        proof.reviewed_by = request.user
-        proof.reviewed_at = timezone.now()
-        proof.rejection_reason = ""
-        proof.save()
-        return Response(serialize_proof(proof))
-
-
-class AdminCommissionProofRefuseView(APIView):
-    permission_classes = [IsAuthenticated]
-
-    def post(self, request, pk):
-        if not is_admin_user(request.user):
-            return Response({"detail": "Acces refuse."}, status=status.HTTP_403_FORBIDDEN)
-        reason = (request.data.get("reason") or "").strip()
-        if not reason:
-            return Response({"detail": "Le motif de refus est obligatoire."}, status=status.HTTP_400_BAD_REQUEST)
-        proof = get_object_or_404(CommissionProof, pk=pk)
-        proof.status = CommissionProof.Status.REFUSED
-        proof.rejection_reason = reason
-        proof.reviewed_by = request.user
-        proof.reviewed_at = timezone.now()
-        proof.save()
-        return Response(serialize_proof(proof))
-
-
-class AdminCommissionProofFileView(APIView):
-    permission_classes = [IsAuthenticated]
-
-    def get(self, request, pk):
-        if not is_admin_user(request.user):
-            return Response({"detail": "Acces refuse."}, status=status.HTTP_403_FORBIDDEN)
-        proof = get_object_or_404(CommissionProof, pk=pk)
-        if not proof.proof_file:
-            return Response({"detail": "Aucun fichier."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"detail": "Vendeur introuvable."}, status=400)
         try:
-            path = proof.proof_file.path
-            return FileResponse(open(path, "rb"), as_attachment=False)
-        except Exception:
-            return Response({"detail": "Fichier introuvable."}, status=status.HTTP_404_NOT_FOUND)
+            proof = make_proof(request, seller)
+        except ValueError as e:
+            return Response({"detail": str(e)}, status=400)
+        return Response(ser_proof(proof), status=201)
 
 
 class SellerCommissionProofCreateView(APIView):
@@ -702,21 +562,97 @@ class SellerCommissionProofCreateView(APIView):
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def post(self, request):
-        seller = get_seller_profile_for_user(request.user)
+        seller = seller_for_user(request.user)
         if not seller:
-            return Response({"detail": "Profil vendeur introuvable."}, status=status.HTTP_403_FORBIDDEN)
-        amount = D(request.data.get("amount_declared") or 0)
-        proof = CommissionProof.objects.create(
-            seller=seller,
-            store=get_store_for_seller(seller),
-            amount_declared=amount,
-            payment_method=(request.data.get("payment_method") or "").strip(),
-            transaction_reference=(request.data.get("transaction_reference") or "").strip(),
-            note=(request.data.get("note") or "").strip(),
-            proof_file=request.FILES.get("proof_file"),
-            status=CommissionProof.Status.RECEIVED,
-        )
-        seller_rows = collect_ledger_rows(seller=seller)
-        covered = [r for r in seller_rows if r["remaining_amount"] > 0.01]
-        allocate_proof_amount(proof, covered, amount or sum((D(r["commission_amount"]) for r in covered), Decimal("0")))
-        return Response(serialize_proof(proof), status=status.HTTP_201_CREATED)
+            return Response({"detail": "Profil vendeur introuvable."}, status=403)
+        try:
+            proof = make_proof(request, seller)
+        except ValueError as e:
+            return Response({"detail": str(e)}, status=400)
+        return Response(ser_proof(proof), status=201)
+
+
+class AdminCommissionProofAcceptView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        if not is_admin(request.user):
+            return Response({"detail": "Accès refusé."}, status=403)
+        proof = get_object_or_404(CommissionProof, pk=pk)
+        if proof.status in ("payee", "partiellement_payee"):
+            return Response({"detail": "Cette preuve est déjà validée."}, status=400)
+        if not proof.allocations.exists():
+            return Response({"detail": "Aucune allocation à valider."}, status=400)
+
+        rows = ledger_rows(proof.seller)
+        row_map = {r["order_item_id"]: r for r in rows}
+        alloc_by_item = defaultdict(lambda: Decimal("0"))
+        for a in proof.allocations.all():
+            if a.order_item_id:
+                alloc_by_item[a.order_item_id] += D(a.allocated_amount)
+
+        is_partial = False
+        for item_id, amt in alloc_by_item.items():
+            row = row_map.get(item_id)
+            if not row:
+                continue
+            old_paid = D(row["paid_amount"])
+            due = D(row["commission_amount"])
+            if old_paid + amt < due - Decimal("0.01"):
+                is_partial = True
+                break
+
+        proof.status = "partiellement_payee" if is_partial else "payee"
+        proof.reviewed_by = request.user
+        proof.reviewed_at = timezone.now()
+        proof.rejection_reason = ""
+        proof.save()
+        return Response(ser_proof(proof))
+
+
+class AdminCommissionProofRefuseView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        if not is_admin(request.user):
+            return Response({"detail": "Accès refusé."}, status=403)
+        reason = (request.data.get("reason") or "").strip()
+        if not reason:
+            return Response({"detail": "Le motif de refus est obligatoire."}, status=400)
+        proof = get_object_or_404(CommissionProof, pk=pk)
+        if proof.status in ("payee", "partiellement_payee"):
+            return Response({"detail": "Impossible de refuser une preuve déjà validée."}, status=400)
+        proof.status = "refusee"
+        proof.rejection_reason = reason
+        proof.reviewed_by = request.user
+        proof.reviewed_at = timezone.now()
+        proof.save()
+        return Response(ser_proof(proof))
+
+
+class AdminCommissionProofFileView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        proof = get_object_or_404(CommissionProof, pk=pk)
+        seller = seller_for_user(request.user)
+        allowed = is_admin(request.user) or (seller and proof.seller_id == seller.id)
+        if not allowed:
+            return Response({"detail": "Accès refusé."}, status=403)
+        if not proof.proof_file:
+            return Response({"detail": "Aucun fichier."}, status=404)
+        try:
+            return FileResponse(open(proof.proof_file.path, "rb"), as_attachment=False)
+        except Exception:
+            return Response({"detail": "Fichier introuvable."}, status=404)
+
+
+class AdminCommissionLedgerOverviewView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        if not is_admin(request.user):
+            return Response({"detail": "Accès refusé."}, status=403)
+        from apps.sellers.models import SellerProfile
+        sellers = [summary(sp, ledger_rows(sp)) for sp in SellerProfile.objects.all().order_by("commercial_name")]
+        return Response({"sellers": sellers})
