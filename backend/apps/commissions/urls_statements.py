@@ -9,4 +9,5 @@ urlpatterns = [
     path("api/admin/commissions/statements/<int:pk>/validate/", v.AdminStatementValidateView.as_view(), name="admin-commission-statement-validate"),
     path("api/admin/commissions/statements/<int:pk>/refuse/", v.AdminStatementRefuseView.as_view(), name="admin-commission-statement-refuse"),
     path("api/admin/commissions/statements/<int:pk>/mark-paid/", v.AdminStatementMarkPaidView.as_view(), name="admin-commission-statement-mark-paid"),
+    path("api/commissions/statements/<int:pk>/file/", v.StatementFileView.as_view(), name="commission-statement-file"),
 ]

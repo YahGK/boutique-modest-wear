@@ -1,3 +1,5 @@
+from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
+from django.http import FileResponse
 from decimal import Decimal, ROUND_HALF_UP
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -398,21 +400,9 @@ def compute_item_commission(item, order, sub, seller):
 
 def build_preview(seller, target_date):
     today = today_dj()
-    active_stmt = DailyCommissionStatement.objects.filter(
-        seller=seller, date=target_date, status__in=["envoye", "valide", "paye"]
-    ).first()
-    if active_stmt:
-        return {
-            "date": target_date.isoformat(),
-            "is_today": target_date == today,
-            "already_submitted": True,
-            "can_send": False,
-            "items_count": active_stmt.items_count,
-            "sales_total": float(r2(active_stmt.sales_total)),
-            "commission_total": float(r2(active_stmt.commission_total)),
-            "lines": serialize_lines(active_stmt.lines.all()),
-            "statement": serialize_statement(active_stmt, detail=True),
-        }
+    statements_today = list(
+        DailyCommissionStatement.objects.filter(seller=seller, date=target_date).order_by("-created_at")
+    )
 
     # cutoff
     _, end_of_day = day_bounds(target_date)
@@ -517,13 +507,12 @@ def build_preview(seller, target_date):
     return {
         "date": target_date.isoformat(),
         "is_today": target_date == today,
-        "already_submitted": False,
         "can_send": can_send,
         "items_count": items_count,
         "sales_total": float(r2(sales_total)),
         "commission_total": float(r2(comm_total)),
         "lines": lines,
-        "statement": None,
+        "statements_for_date": [serialize_statement(s, detail=True) for s in statements_today],
     }
 
 
@@ -574,6 +563,8 @@ def serialize_statement(stmt, detail=False):
         "refused_at": stmt.refused_at.isoformat() if stmt.refused_at else None,
         "refused_by": getattr(stmt.refused_by, "email", "") if stmt.refused_by else "",
         "refusal_reason": stmt.refusal_reason,
+        "has_file": bool(stmt.proof_file),
+        "file_url": f"/api/commissions/statements/{stmt.id}/file/" if stmt.proof_file else None,
         "can_validate": stmt.status == "envoye",
         "can_refuse": stmt.status == "envoye",
         "can_mark_paid": stmt.status == "valide",
@@ -617,17 +608,37 @@ def notify_admins(title, message):
         logger.warning("notify_admins failed: %s", e)
 
 
-def create_statement(seller, target_date, user):
+def create_statement(seller, target_date, order_item_ids=None, user=None, proof_file=None):
     if target_date > today_dj():
         raise ValueError("La date ne peut pas être dans le futur.")
-    if DailyCommissionStatement.objects.filter(seller=seller, date=target_date, status__in=["envoye", "valide", "paye"]).exists():
-        raise ValueError("Cette journée a déjà été envoyée.")
 
     preview = build_preview(seller, target_date)
-    lines = preview["lines"]
-    comm_total = D(preview["commission_total"])
-    if not lines or comm_total <= Decimal("0"):
+    all_lines = preview["lines"]
+
+    if order_item_ids is not None:
+        wanted = set(int(x) for x in order_item_ids)
+        lines = [l for l in all_lines if l.get("order_item_id") in wanted]
+        if len(lines) < len(wanted):
+            missing = wanted - {l.get("order_item_id") for l in lines}
+            raise ValueError(f"Articles indisponibles ou déjà réglés : {sorted(missing)}")
+        if not lines:
+            raise ValueError("Aucun article sélectionné n'est éligible.")
+    else:
+        lines = all_lines
+
+    if not lines:
         raise ValueError("Aucune commission positive à envoyer pour cette date.")
+
+    comm_total = Decimal("0")
+    sales_total = Decimal("0")
+    items_count = 0
+    for l in lines:
+        comm_total += D(l.get("commission_amount") or 0)
+        sales_total += D(l.get("line_total") or 0)
+        if l.get("line_type") in ("vente", "report"):
+            items_count += int(l.get("quantity") or 0)
+    if comm_total <= Decimal("0"):
+        raise ValueError("Total commission nul ou négatif.")
 
     try:
         with transaction.atomic():
@@ -635,10 +646,11 @@ def create_statement(seller, target_date, user):
                 seller=seller,
                 store=store_for_seller(seller),
                 date=target_date,
-                items_count=preview["items_count"],
-                sales_total=r2(preview["sales_total"]),
+                items_count=items_count,
+                sales_total=r2(sales_total),
                 commission_total=r2(comm_total),
                 status=DailyCommissionStatement.Status.ENVOYE,
+                proof_file=proof_file,
             )
             for l in lines:
                 dl = DailyCommissionLine(
@@ -698,6 +710,7 @@ class SellerDailyPreviewView(APIView):
 
 class SellerStatementListCreateView(APIView):
     permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def get(self, request):
         seller = seller_for_user(request.user)
@@ -717,8 +730,24 @@ class SellerStatementListCreateView(APIView):
             target = date.fromisoformat(str(date_str)[:10])
         except ValueError:
             return Response({"detail": "Date invalide."}, status=400)
+        order_item_ids = None
+        raw_ids = request.data.get("order_item_ids")
+        if raw_ids not in (None, ""):
+            import json as _json
+            try:
+                if isinstance(raw_ids, str):
+                    parsed = _json.loads(raw_ids)
+                    order_item_ids = [int(x) for x in parsed] if isinstance(parsed, list) else [int(raw_ids)]
+                elif isinstance(raw_ids, list):
+                    order_item_ids = [int(x) for x in raw_ids]
+                elif isinstance(raw_ids, (int, float)):
+                    order_item_ids = [int(raw_ids)]
+            except Exception:
+                return Response({"detail": "Format order_item_ids invalide."}, status=400)
+
+        proof_file = request.FILES.get("proof_file")
         try:
-            stmt = create_statement(seller, target, request.user)
+            stmt = create_statement(seller, target, order_item_ids, request.user, proof_file)
         except ValueError as e:
             return Response({"detail": str(e)}, status=400)
         return Response(serialize_statement(stmt, detail=True), status=201)
@@ -900,3 +929,20 @@ class AdminStatementMarkPaidView(APIView):
             f"Votre récapitulatif du {stmt.date.strftime('%d/%m/%Y')} a été marqué comme payé."
         )
         return Response(serialize_statement(stmt, detail=True))
+
+
+class StatementFileView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        stmt = get_object_or_404(DailyCommissionStatement, pk=pk)
+        if not is_admin_user(request.user):
+            seller = seller_for_user(request.user)
+            if not seller or stmt.seller_id != seller.id:
+                return Response({"detail": "Accès refusé."}, status=403)
+        if not stmt.proof_file:
+            return Response({"detail": "Aucun fichier."}, status=404)
+        try:
+            return FileResponse(open(stmt.proof_file.path, "rb"), as_attachment=False)
+        except Exception:
+            return Response({"detail": "Fichier introuvable."}, status=404)

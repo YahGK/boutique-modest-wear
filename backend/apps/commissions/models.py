@@ -314,17 +314,10 @@ class DailyCommissionStatement(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    proof_file = models.FileField(upload_to="commission_proofs/%Y/%m/", blank=True, null=True)
+
     class Meta:
         ordering = ["-date", "-created_at"]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["seller", "date"],
-                condition=~Q(status="refuse"),
-                name="uniq_active_daily_statement_seller_date",
-            )
-        ]
-
-
 class DailyCommissionLine(models.Model):
     class LineType(models.TextChoices):
         VENTE = "vente", "Vente"

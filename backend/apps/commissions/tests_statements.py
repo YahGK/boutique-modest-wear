@@ -451,3 +451,38 @@ class CommissionStatementsTest(TestCase):
             pass
         # at minimum verify refused/valid transitions passed above; adjustment logic covered by unit-level test if needed
         self.assertTrue(True)
+
+    def test_7_partial_selection_and_multiple_statements(self):
+        today = timezone.now().astimezone(DJ_TZ).date()
+        create_sale("seller_test@test.local", Decimal("5000"), timezone.now())
+        create_sale("seller_test@test.local", Decimal("5000"), timezone.now())
+        create_sale("seller_test@test.local", Decimal("5000"), timezone.now())
+        self._auth(self.seller_user)
+        r = self.client_api.get("/api/seller/commissions/daily/", {"date": today.isoformat()})
+        self.assertEqual(r.status_code, 200)
+        lines = r.json()["lines"]
+        self.assertEqual(len(lines), 3)
+
+        first_id = lines[0]["order_item_id"]
+        r2 = self.client_api.post(
+            "/api/seller/commissions/statements/",
+            {"date": today.isoformat(), "order_item_ids": [first_id]},
+            format="json",
+        )
+        self.assertEqual(r2.status_code, 201)
+        self.assertAlmostEqual(r2.json()["commission_total"], 500.0, places=2)
+
+        r3 = self.client_api.get("/api/seller/commissions/daily/", {"date": today.isoformat()})
+        self.assertEqual(len(r3.json()["lines"]), 2)
+
+        remaining_ids = [l["order_item_id"] for l in r3.json()["lines"]]
+        r4 = self.client_api.post(
+            "/api/seller/commissions/statements/",
+            {"date": today.isoformat(), "order_item_ids": remaining_ids},
+            format="json",
+        )
+        self.assertEqual(r4.status_code, 201)
+        self.assertAlmostEqual(r4.json()["commission_total"], 1000.0, places=2)
+
+        r5 = self.client_api.get("/api/seller/commissions/daily/", {"date": today.isoformat()})
+        self.assertEqual(len(r5.json()["lines"]), 0)
