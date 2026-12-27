@@ -1,6 +1,6 @@
-﻿from django.apps import AppConfig
-
-
-class DisputesConfig(AppConfig):
-    name = 'apps.disputes'
-
+from django.apps import AppConfig
+
+
+class DisputesConfig(AppConfig):
+    name = 'apps.disputes'
+

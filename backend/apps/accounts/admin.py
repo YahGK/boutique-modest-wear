@@ -1,4 +1,4 @@
-﻿from django.contrib import admin
+from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 from .models import User, UserProfile, Address, MeasurementProfile
 
@@ -34,4 +34,4 @@ class AddressAdmin(admin.ModelAdmin):
 class MeasurementProfileAdmin(admin.ModelAdmin):
     list_display = ("user", "name", "is_child", "is_default", "updated_at")
     list_filter = ("is_child", "is_default")
-    search_fields = ("user__email", "name")
+    search_fields = ("user__email", "name")

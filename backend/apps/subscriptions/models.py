@@ -1,4 +1,4 @@
-﻿"""
+"""
 Abonnements vendeurs.
 - SubscriptionPlan : formules (Gratuit / Standard / Premium)
 - SellerSubscription : abonnement en cours d'un vendeur
@@ -77,4 +77,4 @@ class SubscriptionPayment(models.Model):
         ordering = ["-paid_at"]
 
     def __str__(self):
-        return f"Paiement abo {self.subscription_id} — {self.amount}€"
+        return f"Paiement abo {self.subscription_id} — {self.amount}€"

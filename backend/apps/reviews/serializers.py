@@ -1,4 +1,4 @@
-﻿from rest_framework import serializers
+from rest_framework import serializers
 from .models import Review
 
 
@@ -12,4 +12,4 @@ class ReviewSerializer(serializers.ModelSerializer):
         read_only_fields = ("id", "user_email", "user_name", "created_at")
 
     def get_user_name(self, obj):
-        return obj.user.username or obj.user.email.split("@")[0]
+        return obj.user.username or obj.user.email.split("@")[0]

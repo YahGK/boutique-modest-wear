@@ -1,4 +1,4 @@
-﻿from django.contrib import admin
+from django.contrib import admin
 from .models import SubscriptionPlan, SellerSubscription, SubscriptionPayment
 
 
@@ -27,4 +27,4 @@ class SellerSubscriptionAdmin(admin.ModelAdmin):
 @admin.register(SubscriptionPayment)
 class SubscriptionPaymentAdmin(admin.ModelAdmin):
     list_display = ("subscription", "amount", "paid_at", "reference")
-    search_fields = ("reference",)
+    search_fields = ("reference",)

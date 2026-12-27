@@ -1,4 +1,4 @@
-﻿"""
+"""
 ⭐ RÈGLE CRITIQUE #2 du cahier des charges :
 "Modifier MeasurementProfile après commande → n'affecte jamais la commande."
 
@@ -223,4 +223,4 @@ class TestFormatMeasurementsText:
         text = format_measurements_text({
             "mode": "custom", "height_cm": 170, "profile_name": "Sport",
         })
-        assert "(profil : Sport)" in text
+        assert "(profil : Sport)" in text

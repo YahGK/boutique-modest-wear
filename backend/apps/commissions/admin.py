@@ -1,4 +1,4 @@
-﻿from django.contrib import admin
+from django.contrib import admin
 from .models import CommissionRule, Commission
 
 
@@ -15,4 +15,4 @@ class CommissionAdmin(admin.ModelAdmin):
     list_display = ("order", "seller", "base_amount", "amount", "rate_applied", "created_at")
     list_filter = ("seller", "created_at")
     search_fields = ("order__number", "seller__commercial_name")
-    readonly_fields = ("created_at",)
+    readonly_fields = ("created_at",)

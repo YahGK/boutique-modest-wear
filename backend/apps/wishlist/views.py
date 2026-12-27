@@ -1,4 +1,4 @@
-﻿from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -47,4 +47,4 @@ class WishlistItemDeleteView(APIView):
         if not item:
             return Response({"detail": "Introuvable."}, status=status.HTTP_404_NOT_FOUND)
         item.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        return Response(status=status.HTTP_204_NO_CONTENT)

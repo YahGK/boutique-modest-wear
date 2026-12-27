@@ -1,4 +1,4 @@
-﻿"""
+"""
 Tests reviews (côté public + client).
 Les endpoints admin (/api/admin/reviews/*) seront testés séparément
 après réception de views_admin.py.
@@ -163,4 +163,4 @@ class TestReviewCreate:
             {"rating": 4},
             format="json",
         )
-        assert r.status_code == 201
+        assert r.status_code == 201

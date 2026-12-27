@@ -1,4 +1,4 @@
-﻿from rest_framework import serializers
+from rest_framework import serializers
 from .models import WishlistItem
 from apps.products.serializers import ProductListSerializer
 
@@ -8,4 +8,4 @@ class WishlistItemSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = WishlistItem
-        fields = ("id", "product", "added_at")
+        fields = ("id", "product", "added_at")

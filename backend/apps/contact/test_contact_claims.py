@@ -1,4 +1,4 @@
-﻿"""
+"""
 Tests contact + claims (côté client/public uniquement).
 Les endpoints admin (/api/admin/contact/*) seront testés séparément.
 """
@@ -185,4 +185,4 @@ class TestClaimsListCreate:
         r = _api_for(client_user).post(
             "/api/contact/claims/", claim_payload, format="json",
         )
-        assert r.status_code == 400
+        assert r.status_code == 400

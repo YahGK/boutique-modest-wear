@@ -1,4 +1,4 @@
-﻿"""Tests des modèles User / UserManager / MeasurementProfile."""
+"""Tests des modèles User / UserManager / MeasurementProfile."""
 import pytest
 from django.db import IntegrityError
 
@@ -123,4 +123,4 @@ class TestMeasurementProfileSnapshot:
         mp = MeasurementProfile.objects.create(user=u, name="Sport")
         snap = mp.as_snapshot()
         assert snap["profile_id"] == mp.pk
-        assert snap["profile_name"] == "Sport"
+        assert snap["profile_name"] == "Sport"

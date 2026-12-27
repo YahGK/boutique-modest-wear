@@ -1,4 +1,4 @@
-﻿"""
+"""
 Fixtures pytest partagées.
 Sera enrichi au fur et à mesure qu'on ajoute des tests.
 """
@@ -15,4 +15,4 @@ def api_client():
 @pytest.fixture
 def django_client(client):
     """Alias pour le client Django standard (fourni par pytest-django)."""
-    return client
+    return client

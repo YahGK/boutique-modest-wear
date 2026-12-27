@@ -1,4 +1,4 @@
-﻿from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand
 from apps.payments.models import PaymentMethod
 
 
@@ -28,4 +28,4 @@ class Command(BaseCommand):
             if was_created:
                 created += 1
                 self.stdout.write(self.style.SUCCESS(f"+ {name} ({code}) - inactif a configurer"))
-        self.stdout.write(self.style.SUCCESS(f"Seed OK : {created} cree(s)"))
+        self.stdout.write(self.style.SUCCESS(f"Seed OK : {created} cree(s)"))

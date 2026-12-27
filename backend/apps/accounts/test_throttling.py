@@ -1,4 +1,4 @@
-﻿"""
+"""
 Tests end-to-end du throttling DRF.
 
 Le disable_throttles (conftest.py) desactive le throttling par defaut.
@@ -97,4 +97,4 @@ class TestContactThrottle:
             r = api_client.post("/api/contact/messages/", payload, format="json")
             assert r.status_code in (201, 400), f"attempt {i+1}: {r.status_code}"
         r = api_client.post("/api/contact/messages/", payload, format="json")
-        assert r.status_code == 429
+        assert r.status_code == 429

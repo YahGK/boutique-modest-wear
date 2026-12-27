@@ -1,4 +1,4 @@
-﻿"""
+"""
 Tests du flux d'authentification complet :
 register, login, refresh, logout, me, password-change,
 password-reset-request/confirm, verify-email.
@@ -416,4 +416,4 @@ class TestVerifyEmail:
         active_user.save()
         token = self._make_token(active_user)
         r = api_anon.post("/api/auth/verify-email/", {"token": token}, format="json")
-        assert r.status_code == 200
+        assert r.status_code == 200

@@ -1,4 +1,4 @@
-﻿"""
+"""
 Seed des vendeurs de test + candidatures en divers états.
 Usage : python manage.py seed_sellers
 """
@@ -146,4 +146,4 @@ class Command(BaseCommand):
             },
         )
 
-        self.stdout.write(self.style.SUCCESS("=== Seed sellers terminé ==="))
+        self.stdout.write(self.style.SUCCESS("=== Seed sellers terminé ==="))

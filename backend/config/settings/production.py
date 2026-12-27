@@ -1,4 +1,4 @@
-﻿"""
+"""
 Production settings for Modest Wear.
 """
 from .base import *  # noqa: F401, F403
@@ -121,4 +121,4 @@ EMAIL_HOST_PASSWORD = config("EMAIL_HOST_PASSWORD", default="")
 EMAIL_USE_TLS       = True
 EMAIL_USE_SSL       = False
 EMAIL_TIMEOUT       = 30
-SERVER_EMAIL        = DEFAULT_FROM_EMAIL
+SERVER_EMAIL        = DEFAULT_FROM_EMAIL

@@ -1,4 +1,4 @@
-﻿"""
+"""
 Tests étendus pour les preuves de paiement.
 Couvre :
 - ⭐ RÈGLE CRITIQUE #1 : accès protégé aux fichiers (owner / admin / autre / anonyme)
@@ -314,4 +314,4 @@ class TestCommissionAtAcceptance:
         client_with_order["order"].set_status(Order.Status.PREUVE_ENVOYEE)
         refuse_payment_proof(proof, by_user=admin_user, reason="illisible")
         client_with_order["order"].refresh_from_db()
-        assert client_with_order["order"].status == Order.Status.EN_ATTENTE_PAIEMENT
+        assert client_with_order["order"].status == Order.Status.EN_ATTENTE_PAIEMENT

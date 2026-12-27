@@ -1,6 +1,6 @@
-﻿from django.apps import AppConfig
-
-
-class ShippingConfig(AppConfig):
-    name = 'apps.shipping'
-
+from django.apps import AppConfig
+
+
+class ShippingConfig(AppConfig):
+    name = 'apps.shipping'
+

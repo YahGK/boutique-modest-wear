@@ -30,3 +30,9 @@ logs/
 .coverage
 htmlcov/
 coverage.xml
+# Debug scripts et audits temporaires
+AUDIT_*.txt
+backend/_test_*.py
+backend/_gen_test_data.py
+frontend/_test_*.py
+frontend/fix_accents.py

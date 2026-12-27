@@ -1,4 +1,4 @@
-﻿from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand
 from django.core.mail import send_mail
 from django.conf import settings
 
@@ -18,4 +18,4 @@ class Command(BaseCommand):
             recipient_list=[recipient],
             fail_silently=False,
         )
-        self.stdout.write(self.style.SUCCESS(f"OK envoye ({sent}) a {recipient}"))
+        self.stdout.write(self.style.SUCCESS(f"OK envoye ({sent}) a {recipient}"))

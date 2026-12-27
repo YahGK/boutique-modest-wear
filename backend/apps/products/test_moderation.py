@@ -1,4 +1,4 @@
-﻿"""
+"""
 Tests de la modération produit via HTTP.
 Basé sur views_moderation.py + services_moderation.py.
 """
@@ -277,4 +277,4 @@ class TestHistory:
             f"/api/admin/product-moderation/{pending_product.pk}/history/"
         )
         assert r.status_code == 200
-        assert len(r.data) == 0
+        assert len(r.data) == 0

@@ -1,3 +1,4 @@
+from apps.stores.views_public import TopStoresView
 from apps.stores.views_public import PublicStoreListView, PublicStoreDetailView
 from apps.commissions.urls_statements import urlpatterns as commission_statements_urls
 from apps.commissions.urls_ledger import urlpatterns as commission_ledger_urls
@@ -10,6 +11,7 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 urlpatterns = [
     path("api/stores/", PublicStoreListView.as_view(), name="public-store-list"),
+    path("api/stores/top/", TopStoresView.as_view(), name="public-top-stores"),
     path("api/stores/<slug:slug>/", PublicStoreDetailView.as_view(), name="public-store-detail"),
 
 
@@ -133,3 +135,4 @@ if settings.DEBUG:
 urlpatterns += commission_ledger_urls
 
 urlpatterns += commission_statements_urls
+

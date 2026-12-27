@@ -1,4 +1,4 @@
-﻿"""
+"""
 Tests du checkout (create_order_from_cart + POST /api/orders/).
 Couvre : création Order + SubOrders, totaux, stock, adresse, coupon.
 Note : commission_total / seller_payout_total ne sont PAS calculés au checkout
@@ -298,4 +298,4 @@ class TestCheckoutEndpoint:
             {"address_id": 99999},
             format="json",
         )
-        assert r.status_code == 400
+        assert r.status_code == 400

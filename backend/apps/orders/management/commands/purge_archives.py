@@ -1,4 +1,4 @@
-﻿from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand
 from django.utils import timezone
 from apps.orders.models import Order
 
@@ -59,4 +59,4 @@ class Command(BaseCommand):
 
         self.stdout.write(self.style.SUCCESS(
             f"Anonymise {anonymized} commande(s). Les ecritures comptables (Order, Payment, Commission) sont conservees."
-        ))
+        ))

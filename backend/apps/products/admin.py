@@ -1,4 +1,4 @@
-﻿from django.contrib import admin
+from django.contrib import admin
 from .models import (
     Category, Occasion, Size, Color, Product, ProductImage, ProductVariant,
     ProductModerationHistory,
@@ -93,4 +93,4 @@ class ProductModerationHistoryAdmin(admin.ModelAdmin):
     list_display = ("product", "from_status", "to_status", "changed_by", "created_at")
     list_filter = ("from_status", "to_status")
     search_fields = ("product__name", "note")
-    readonly_fields = ("created_at",)
+    readonly_fields = ("created_at",)

@@ -1,4 +1,4 @@
-﻿from rest_framework import serializers
+from rest_framework import serializers
 from .models import (
     SellerLedgerEntry, SellerBalance, SellerPayout, SellerPayoutTransaction,
 )
@@ -49,4 +49,4 @@ class SellerPayoutPaySerializer(serializers.Serializer):
 
 
 class SellerPayoutRejectSerializer(serializers.Serializer):
-    reason = serializers.CharField()
+    reason = serializers.CharField()

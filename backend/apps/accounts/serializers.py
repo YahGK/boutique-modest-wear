@@ -1,4 +1,4 @@
-﻿from django.contrib.auth import get_user_model
+from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 from .models import UserProfile, Address, MeasurementProfile
@@ -107,4 +107,4 @@ class MeasurementProfileSerializer(serializers.ModelSerializer):
             MeasurementProfile.objects.filter(user=instance.user, is_default=True).exclude(
                 pk=instance.pk
             ).update(is_default=False)
-        return super().update(instance, validated_data)
+        return super().update(instance, validated_data)

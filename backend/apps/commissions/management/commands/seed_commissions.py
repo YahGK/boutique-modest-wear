@@ -1,4 +1,4 @@
-﻿from decimal import Decimal
+from decimal import Decimal
 from django.core.management.base import BaseCommand
 from apps.commissions.models import CommissionRule
 
@@ -23,4 +23,4 @@ class Command(BaseCommand):
         self.stdout.write(
             f"  Règle par défaut : {'créée' if created else 'existe déjà'}"
         )
-        self.stdout.write(self.style.SUCCESS("=== Terminé ==="))
+        self.stdout.write(self.style.SUCCESS("=== Terminé ==="))

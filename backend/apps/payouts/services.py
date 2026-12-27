@@ -1,4 +1,4 @@
-﻿"""
+"""
 Services du ledger financier.
 Toutes les opérations sont atomiques et créent un SellerLedgerEntry.
 """
@@ -155,4 +155,4 @@ def reject_payout(payout: SellerPayout, *, by_user, reason):
     payout.processed_at = timezone.now()
     payout.processed_by = by_user
     payout.save(update_fields=["status", "rejection_reason", "processed_at", "processed_by"])
-    return payout
+    return payout

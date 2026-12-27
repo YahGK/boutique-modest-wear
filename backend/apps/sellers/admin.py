@@ -1,4 +1,4 @@
-﻿from django.contrib import admin
+from django.contrib import admin
 from .models import SellerApplication, SellerProfile, SellerDocument
 
 
@@ -23,4 +23,4 @@ class SellerProfileAdmin(admin.ModelAdmin):
 class SellerDocumentAdmin(admin.ModelAdmin):
     list_display = ("label", "user", "application", "uploaded_at")
     search_fields = ("label", "user__email")
-    readonly_fields = ("uploaded_at",)
+    readonly_fields = ("uploaded_at",)

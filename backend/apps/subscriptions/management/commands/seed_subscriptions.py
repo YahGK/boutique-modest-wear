@@ -1,4 +1,4 @@
-﻿from decimal import Decimal
+from decimal import Decimal
 from django.core.management.base import BaseCommand
 from apps.subscriptions.models import SubscriptionPlan
 
@@ -47,4 +47,4 @@ class Command(BaseCommand):
             if was_created:
                 created += 1
         self.stdout.write(f"  Formules créées : {created} / {len(plans)}")
-        self.stdout.write(self.style.SUCCESS("=== Terminé ==="))
+        self.stdout.write(self.style.SUCCESS("=== Terminé ==="))

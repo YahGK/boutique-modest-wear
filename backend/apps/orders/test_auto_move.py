@@ -1,4 +1,4 @@
-﻿"""
+"""
 Tests auto-move payout pending -> available a la livraison.
 Le hook est dans Order.set_status() (centralise, plus dans la vue admin).
 """
@@ -148,4 +148,4 @@ class TestAutoMoveOnDelivered:
 
         balance.refresh_from_db()
         assert balance.pending_amount == Decimal("0.00")
-        assert balance.available_amount == Decimal("90.00")
+        assert balance.available_amount == Decimal("90.00")

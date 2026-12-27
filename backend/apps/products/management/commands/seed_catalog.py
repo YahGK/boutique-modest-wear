@@ -1,4 +1,4 @@
-﻿"""
+"""
 Seed un catalogue de démonstration complet.
 Usage : python manage.py seed_catalog
 Idempotent : peut être relancé sans dupliquer.
@@ -183,4 +183,4 @@ class Command(BaseCommand):
         )
         self.stdout.write(f"  Coupon SOL5    : {'créé' if created else 'existe déjà'}")
 
-        self.stdout.write(self.style.SUCCESS("=== Catalogue seedé ==="))
+        self.stdout.write(self.style.SUCCESS("=== Catalogue seedé ==="))

@@ -1,4 +1,4 @@
-﻿from django.contrib import admin
+from django.contrib import admin
 from .models import (
     SellerLedgerEntry, SellerBalance, SellerPayout, SellerPayoutTransaction,
 )
@@ -31,4 +31,4 @@ class SellerPayoutAdmin(admin.ModelAdmin):
 @admin.register(SellerPayoutTransaction)
 class SellerPayoutTransactionAdmin(admin.ModelAdmin):
     list_display = ("payout", "external_reference", "paid_at")
-    search_fields = ("external_reference",)
+    search_fields = ("external_reference",)

@@ -1,4 +1,4 @@
-﻿from django.contrib import admin
+from django.contrib import admin
 from .models import Order, SubOrder, OrderItem, OrderStatusHistory
 
 
@@ -61,4 +61,4 @@ class SubOrderAdmin(admin.ModelAdmin):
 class OrderItemAdmin(admin.ModelAdmin):
     list_display = ("order", "suborder", "product_name", "quantity", "line_total")
     search_fields = ("product_name", "order__number")
-    readonly_fields = ("measurements_snapshot", "measurements_text")
+    readonly_fields = ("measurements_snapshot", "measurements_text")

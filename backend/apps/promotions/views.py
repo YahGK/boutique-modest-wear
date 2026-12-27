@@ -1,4 +1,4 @@
-﻿from decimal import Decimal
+from decimal import Decimal
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -70,4 +70,4 @@ class CouponValidateView(APIView):
             "discount_value": str(coupon.discount_value),
             "discount_amount": str(discount),
             "message": "Code appliqué.",
-        })
+        })

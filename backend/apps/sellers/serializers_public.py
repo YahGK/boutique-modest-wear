@@ -1,4 +1,4 @@
-﻿from rest_framework import serializers
+from rest_framework import serializers
 
 from .models import SellerApplication
 
@@ -41,4 +41,4 @@ class SellerApplicationPublicSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         validated_data["status"] = "pending"
-        return super().create(validated_data)
+        return super().create(validated_data)

@@ -1,4 +1,4 @@
-﻿"""
+"""
 Ledger financier + versements vendeurs.
 - SellerLedgerEntry : chaque mouvement de fonds (vente, commission, payout, remboursement)
 - SellerBalance : solde temps réel (pending = en attente livraison, available = retirable)
@@ -135,4 +135,4 @@ class SellerPayoutTransaction(models.Model):
     note = models.TextField(blank=True)
 
     def __str__(self):
-        return f"Txn payout #{self.payout_id} — {self.external_reference or 'N/A'}"
+        return f"Txn payout #{self.payout_id} — {self.external_reference or 'N/A'}"

@@ -1,4 +1,4 @@
-﻿"""Tests unitaires des classes de permission (sans HTTP)."""
+"""Tests unitaires des classes de permission (sans HTTP)."""
 from types import SimpleNamespace
 
 import pytest
@@ -132,4 +132,4 @@ class TestIsOwnerOrAdmin:
 
     def test_anonymous_denied(self):
         obj = SimpleNamespace(user=None)
-        assert IsOwnerOrAdmin().has_object_permission(_anon(), None, obj) is False
+        assert IsOwnerOrAdmin().has_object_permission(_anon(), None, obj) is False

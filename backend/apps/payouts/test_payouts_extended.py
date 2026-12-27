@@ -1,4 +1,4 @@
-﻿"""
+"""
 Tests paiements vendeur — Groupe 4.
 Couvre services (credit, move, commission, payout request/pay/reject)
 + endpoints HTTP (balance, ledger, payouts, admin payouts).
@@ -404,4 +404,4 @@ class TestAdminPayoutRejectView:
             "/api/admin/payouts/99999/reject/",
             {"reason": "test"}, format="json",
         )
-        assert r.status_code == 404
+        assert r.status_code == 404
