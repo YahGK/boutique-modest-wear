@@ -191,6 +191,8 @@ export function StoreDetail() {
   const [infoOpen, setInfoOpen] = useState(false)
   const [busyId, setBusyId] = useState<number | null>(null)
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null)
+  const [heroIdx, setHeroIdx] = useState(0)
+  const heroPausedRef = useRef(false)
 
   useEffect(() => {
     const t = setTimeout(() => setSearch(searchInput.trim()), 300)
@@ -272,6 +274,27 @@ export function StoreDetail() {
     if (featured.length > 0) return featured.slice(0, 5)
     return baseProducts.slice(5, 10)
   }, [baseProducts])
+
+  const heroImages = useMemo(() => {
+    const arr: string[] = []
+    for (const p of baseProducts.slice(0, 4)) {
+      const img = productImage(p)
+      if (img && !arr.includes(img)) arr.push(img)
+    }
+    if (store?.cover && arr.length < 4 && !arr.includes(store.cover)) {
+      arr.push(store.cover)
+    }
+    return arr.slice(0, 4)
+  }, [store?.cover, baseProducts])
+
+  useEffect(() => {
+    if (heroImages.length <= 1) return
+    const id = window.setInterval(() => {
+      if (heroPausedRef.current) return
+      setHeroIdx((i) => (i + 1) % heroImages.length)
+    }, 4000)
+    return () => window.clearInterval(id)
+  }, [heroImages.length])
 
   const wishlistIds = useMemo(() => {
     const raw = wishlistQ.data
@@ -373,16 +396,40 @@ export function StoreDetail() {
   const verified = !!store.verified
   const paymentMethods: PaymentMethod[] = store.payment_methods || []
 
-  const heroImage = store.cover || (baseProducts[0] ? productImage(baseProducts[0]) : '')
-
   return (
     <main className="bg-[#faf7f2] min-h-screen pb-16 overflow-x-hidden">
       <section className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-6">
-        <div className="relative w-full h-[280px] sm:h-[360px] md:h-[400px] rounded-xl overflow-hidden bg-[#2b2623]">
-          {heroImage && (
-            <img src={heroImage} alt={store.name} className="absolute inset-0 w-full h-full object-cover" />
-          )}
+        <div
+          className="relative w-full h-[280px] sm:h-[360px] md:h-[400px] rounded-xl overflow-hidden bg-[#2b2623]"
+          onMouseEnter={() => { heroPausedRef.current = true }}
+          onMouseLeave={() => { heroPausedRef.current = false }}
+        >
+          {heroImages.map((img, i) => (
+            <img
+              key={`${img}-${i}`}
+              src={img}
+              alt={store.name}
+              className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ${
+                i === (heroIdx % (heroImages.length || 1)) ? 'opacity-100' : 'opacity-0'
+              }`}
+            />
+          ))}
           <div className="absolute inset-0 bg-gradient-to-r from-black/75 via-black/45 to-black/10" />
+          {heroImages.length > 1 && (
+            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-2 z-20">
+              {heroImages.map((_, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => setHeroIdx(i)}
+                  className={`h-1.5 rounded-full transition-all ${
+                    i === (heroIdx % (heroImages.length || 1)) ? 'bg-white w-6' : 'bg-white/50 w-1.5'
+                  }`}
+                  aria-label={`Image ${i + 1}`}
+                />
+              ))}
+            </div>
+          )}
           <div className="relative z-10 h-full flex flex-col justify-center px-6 sm:px-12 max-w-[620px] text-white">
             <h1 className="font-display text-[36px] sm:text-[46px] md:text-[52px] leading-tight mb-3">
               {store.name}
