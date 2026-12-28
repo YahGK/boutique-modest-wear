@@ -64,9 +64,9 @@ export function CheckoutPage() {
   const addresses: Address[] = Array.isArray(addressesData) ? addressesData : (addressesData?.results || [])
 
   const { data: methodsData, isLoading: methodsLoading } = useQuery<PaymentMethod[]>({
-    queryKey: ['public-payment-methods'],
-    queryFn: async () => (await api.get('/payments/payment-methods/')).data,
-    enabled: !!user,
+    queryKey: ['public-payment-methods', cart?.items?.length ?? 0],
+    queryFn: async () => (await api.get('/payments/payment-methods/for-cart/')).data,
+    enabled: !!user && !!cart,
   })
   const methods: PaymentMethod[] = Array.isArray(methodsData) ? methodsData : []
 
