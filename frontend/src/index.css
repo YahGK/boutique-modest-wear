@@ -270,3 +270,127 @@
   border-color: #fca5a5;
   background: #fef2f2;
 }
+
+/* ══════════════════════════════════════════════════════════════
+   FIX MESSAGERIE : supprime padding / scroll externe + scrollbar sidebar
+   ══════════════════════════════════════════════════════════════ */
+main:has(.messages-shell-root),
+div:has(> .messages-shell-root),
+div:has(> div > .messages-shell-root),
+div:has(> div > div > .messages-shell-root),
+section:has(> .messages-shell-root) {
+  padding: 0 !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+  max-width: none !important;
+  height: 100% !important;
+  min-height: 0 !important;
+}
+
+.messages-shell-root {
+  height: 100% !important;
+  width: 100% !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+/* Masque la scrollbar de la sidebar / nav quand on est dans la messagerie */
+body:has(.messages-shell-root) aside,
+body:has(.messages-shell-root) nav {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+body:has(.messages-shell-root) aside::-webkit-scrollbar,
+body:has(.messages-shell-root) nav::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+
+/* ══════════════════════════════════════════════════════════════
+   MESSAGERIE — masquage scrollbar + plein écran
+   ══════════════════════════════════════════════════════════════ */
+.no-scrollbar {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+*:has(> .messages-shell-root),
+main:has(.messages-shell-root),
+div:has(.messages-shell-root),
+section:has(.messages-shell-root) {
+  padding: 0 !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+  max-width: none !important;
+  height: 100% !important;
+  min-height: 0 !important;
+}
+
+.messages-shell-root {
+  height: 100% !important;
+  width: 100% !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  flex: 1 1 auto !important;
+}
+
+
+/* ══════════════════════════════════════════════════════════════
+   MESSAGERIE — plein écran, sans scrollbar externe
+   ══════════════════════════════════════════════════════════════ */
+.no-scrollbar {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+body:has(.messages-shell-root) {
+  overflow: hidden !important;
+}
+
+main:has(.messages-shell-root),
+div:has(.messages-shell-root),
+section:has(.messages-shell-root) {
+  padding: 0 !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+  max-width: none !important;
+  height: 100% !important;
+  min-height: 0 !important;
+}
+
+.messages-shell-root {
+  height: 100% !important;
+  width: 100% !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  flex: 1 1 auto !important;
+}
+
+body:has(.messages-shell-root) aside,
+body:has(.messages-shell-root) nav {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+body:has(.messages-shell-root) aside::-webkit-scrollbar,
+body:has(.messages-shell-root) nav::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+}

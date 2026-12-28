@@ -14,6 +14,7 @@ const GENERAL: NavItem[] = [
   { to: '/vendeur/commandes', label: 'Commandes', icon: '⊟' },
   { to: '/vendeur/boutique', label: 'Ma boutique', icon: '⌘' },
   { to: '/vendeur/notifications', label: 'Notifications', icon: '✉' },
+  { to: '/vendeur/messages', label: 'Messages', icon: '💬' },
 ]
 
 const BUSINESS: NavItem[] = [
@@ -56,7 +57,7 @@ export function SellerSidebar({ open, onClose }: Props) {
       <aside
         className={`fixed inset-y-0 left-0 w-[264px] bg-[#1A3D2E] z-50 flex flex-col px-4 py-7 overflow-y-auto transition-transform duration-200 ${
           open ? 'translate-x-0' : '-translate-x-full'
-        } lg:translate-x-0`}
+        } lg:translate-x-0 no-scrollbar`}
       >
         {/* Brand */}
         <Link to="/vendeur" className="flex items-center justify-between px-2 pb-7 mb-2 border-b border-white/[0.06]">

@@ -25,7 +25,7 @@ export function ClientSidebar({ open, onClose }: { open: boolean; onClose: () =>
       <aside
         className={`fixed inset-y-0 left-0 w-[240px] bg-[#1F4D3A] text-[#EAF2ED] z-50 flex flex-col p-4 overflow-y-auto transition-transform ${
           open ? 'translate-x-0' : '-translate-x-full'
-        } lg:translate-x-0`}
+        } lg:translate-x-0 no-scrollbar`}
       >
         <Link to="/compte" className="flex items-center gap-3 px-2 pb-5 border-b border-white/10">
           <span className="w-9 h-9 rounded-full bg-[#3B8263] text-white grid place-items-center font-serif text-lg">

@@ -463,12 +463,18 @@ export function StoreDetail() {
               >
                 Voir les nouveautés
               </button>
+              <Link
+                to={`/boutiques/${store.slug}/contact`}
+                className="h-10 sm:h-11 px-5 sm:px-6 border border-white/80 text-white text-[12px] font-semibold rounded-md hover:bg-white/10 transition inline-flex items-center justify-center"
+              >
+                Contacter la boutique
+              </Link>
               <button
                 type="button"
                 onClick={() => setInfoOpen(true)}
-                className="h-10 sm:h-11 px-5 sm:px-6 border border-white/80 text-white text-[12px] font-semibold rounded-md hover:bg-white/10 transition"
+                className="h-10 sm:h-11 px-4 text-white/85 hover:text-white text-[11px] font-semibold underline"
               >
-                Contacter la boutique
+                Informations
               </button>
             </div>
           </div>

@@ -125,7 +125,7 @@ export function AdminSidebar() {
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 overflow-y-auto py-4">
+      <nav className="flex-1 overflow-y-auto py-4 no-scrollbar">
         {SECTIONS.map((section) => (
           <div key={section.title} className="mb-4 last:mb-0">
             <div

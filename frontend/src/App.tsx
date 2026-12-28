@@ -38,6 +38,7 @@ import { AdminDisputes } from './pages/admin/Disputes'
 import { AdminReviews } from './pages/admin/Reviews'
 import { AdminPromotions } from './pages/admin/Promotions'
 import { AdminMessages } from './pages/admin/Messages'
+import { AdminInternalMessages } from './pages/admin/InternalMessages'
 import { AdminSettings } from './pages/admin/Settings'
 import { AdminPlaceholder } from './pages/admin/Placeholder'
 import { AdminInvoices } from './pages/admin/Invoices'
@@ -53,6 +54,7 @@ import { SellerRevenues } from './pages/vendeur/Revenues'
 import { SellerPayouts } from './pages/vendeur/Payouts'
 import { SellerNotifications } from './pages/vendeur/Notifications'
 import { SellerMessages } from './pages/vendeur/Messages'
+import { ClientMessages } from './pages/client/Messages'
 import { SellerSettings } from './pages/vendeur/Settings'
 import { SellerInvoices } from './pages/vendeur/Invoices'
 import { SellerCommissions } from './pages/vendeur/Commissions'
@@ -120,7 +122,8 @@ export default function App() {
         <Route path="litiges" element={<AdminDisputes />} />
         <Route path="avis" element={<AdminReviews />} />
         <Route path="promotions" element={<AdminPromotions />} />
-        <Route path="messages" element={<AdminMessages />} />
+        <Route path="contact-messages" element={<AdminMessages />} />
+        <Route path="messages" element={<AdminInternalMessages />} />
         <Route path="parametres" element={<AdminSettings />} />
         <Route path="factures" element={<AdminInvoices />} />
         <Route path="shipping" element={<Navigate to="/admin/livraisons" replace />} />
@@ -167,7 +170,9 @@ export default function App() {
         <Route path="notifications" element={<ClientNotifications />} />
         <Route path="litiges" element={<ClientDisputes />} />
         <Route path="factures" element={<ClientInvoices />} />
-      </Route>
+      
+          <Route path="messages" element={<ClientMessages />} />
+        </Route>
       <Route element={<PublicLayout />}>
         <Route path="/" element={<Home />} />
         <Route path="/boutique" element={<Shop />} />
@@ -178,6 +183,7 @@ export default function App() {
         <Route path="/boutiques/:slug" element={<StoreDetail />} />
         <Route path="/contact" element={<Contact />} />
         <Route path="/produit/:slug" element={<ProductDetailPage />} />
+        <Route path="/messages" element={<Navigate to="/compte/messages" replace />} />
         <Route path="/panier" element={<CartPage />} />
         <Route path="/favoris" element={<FavoritesPage />} />
         <Route path="/checkout" element={<CheckoutPage />} />
