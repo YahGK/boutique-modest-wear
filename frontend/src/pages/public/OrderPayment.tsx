@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import api from '../../lib/api'
 import { fmtEUR, fmtDate } from '../../lib/adminHelpers'
@@ -58,7 +58,6 @@ interface PaymentMethod {
 
 export function OrderPaymentPage() {
   const { number } = useParams<{ number: string }>()
-  const navigate = useNavigate()
   const qc = useQueryClient()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -120,18 +119,16 @@ export function OrderPaymentPage() {
   if (isLoading) return <div className="shell py-16 md:py-20 text-center text-muted">Chargement...</div>
   if (!order) return <div className="shell py-16 md:py-20 text-center text-muted">Commande introuvable.</div>
 
+  // Redirige vers /verification si la commande n'est plus en etat de paiement
+  if (order.status !== 'en_attente_paiement' && order.status !== 'preuve_envoyee') {
+    return <Navigate to={`/commande/${number}/verification`} replace />
+  }
+
   const canUpload = order.status === 'en_attente_paiement' || order.status === 'preuve_envoyee'
-  const isAccepted = order.status === 'paiement_verifie' || ['en_preparation', 'expediee', 'livree'].includes(order.status)
-  const isRefused = order.status === 'annulee' || order.status === 'remboursee'
+  const isAccepted = (order.status as string) === 'paiement_verifie' || ['en_preparation', 'expediee', 'livree'].includes(order.status as string)
+  const isRefused = (order.status as string) === 'annulee' || (order.status as string) === 'remboursee'
 
-  useEffect(() => {
-    // Redirige vers verification si deja paye/refuse
-    if (order && order.status !== 'en_attente_paiement' && order.status !== 'preuve_envoyee') {
-      navigate(`/commande/${number}/verification`, { replace: true })
-    }
-  }, [order, number, navigate])
-
-    const handleFile = (f: File | null) => {
+  const handleFile = (f: File | null) => {
     if (!f) { setSelectedFile(null); return }
     if (f.size > 10 * 1024 * 1024) {
       setErrorMsg('Le fichier dépasse 10 Mo.')

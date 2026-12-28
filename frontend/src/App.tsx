@@ -25,6 +25,7 @@ import { ClientDossier } from './pages/admin/ClientDossier'
 import { AdminSellers } from './pages/admin/Sellers'
 import { AdminApplications } from './pages/admin/Applications'
 import { AdminStores } from './pages/admin/Stores'
+import { AdminStoreDetailPage } from './pages/admin/StoreDetail'
 import { AdminProducts } from './pages/admin/Products'
 import { AdminModeration } from './pages/admin/Moderation'
 import { AdminCommissions } from './pages/admin/Commissions'
@@ -107,6 +108,7 @@ export default function App() {
         <Route path="vendeurs" element={<AdminSellers />} />
         <Route path="candidatures" element={<AdminApplications />} />
         <Route path="boutiques" element={<AdminStores />} />
+        <Route path="boutiques/:slug" element={<AdminStoreDetailPage />} />
         <Route path="produits" element={<AdminProducts />} />
         <Route path="moderation" element={<AdminModeration />} />
         <Route path="commissions" element={<AdminCommissions />} />
