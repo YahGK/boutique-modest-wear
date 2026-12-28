@@ -52,6 +52,7 @@ import { SellerStore } from './pages/vendeur/Store'
 import { SellerRevenues } from './pages/vendeur/Revenues'
 import { SellerPayouts } from './pages/vendeur/Payouts'
 import { SellerNotifications } from './pages/vendeur/Notifications'
+import { SellerMessages } from './pages/vendeur/Messages'
 import { SellerSettings } from './pages/vendeur/Settings'
 import { SellerInvoices } from './pages/vendeur/Invoices'
 import { SellerCommissions } from './pages/vendeur/Commissions'
@@ -71,6 +72,7 @@ import { Contact } from './pages/public/Contact'
 import { BecomeSeller } from './pages/public/BecomeSeller'
 import { Stores } from './pages/public/Stores'
 import { StoreDetail } from './pages/public/StoreDetail'
+import { StoreContact } from './pages/public/StoreContact'
 import { TopBoutiques } from './pages/public/TopBoutiques'
 import { Shop } from './pages/public/Shop'
 
@@ -143,6 +145,7 @@ export default function App() {
         <Route path="abonnement" element={<SellerSubscription />} />
         <Route path="factures" element={<SellerInvoices />} />
         <Route path="notifications" element={<SellerNotifications />} />
+        <Route path="messages" element={<SellerMessages />} />
         <Route path="parametres" element={<SellerSettings />} />
         <Route path="*" element={<SellerPlaceholder title="Page introuvable" />} />
       </Route>
@@ -171,6 +174,7 @@ export default function App() {
         <Route path="/devenir-vendeur" element={<BecomeSeller />} />
         <Route path="/boutiques" element={<Stores />} />
         <Route path="/boutiques/top" element={<TopBoutiques />} />
+        <Route path="/boutiques/:slug/contact" element={<StoreContact />} />
         <Route path="/boutiques/:slug" element={<StoreDetail />} />
         <Route path="/contact" element={<Contact />} />
         <Route path="/produit/:slug" element={<ProductDetailPage />} />
