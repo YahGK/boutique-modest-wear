@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import api from '../../lib/api'
 import { fmtEUR, fmtDate } from '../../lib/adminHelpers'
+import { CheckoutStepper } from '../../components/checkout/CheckoutStepper'
 
 interface OrderItem {
   id: number
@@ -163,6 +164,7 @@ export function OrderPaymentPage() {
         <Link to="/panier" className="border-b border-line">Panier</Link>{' / '}
         <span className="text-ink font-medium">Paiement</span>
       </div>
+      <CheckoutStepper current={canUpload ? 'paiement' : 'verification'} />
 
       <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-8">
         <div>

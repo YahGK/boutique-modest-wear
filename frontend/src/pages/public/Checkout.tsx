@@ -4,6 +4,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import api from '../../lib/api'
 import { useCart } from '../../hooks/useCart'
 import { useAuthStore } from '../../stores/authStore'
+import { CheckoutStepper } from '../../components/checkout/CheckoutStepper'
 
 interface Address {
   id: number
@@ -187,6 +188,7 @@ export function CheckoutPage() {
       <div className="text-muted text-[10px] mb-3 md:mb-4">
         <Link to="/" className="border-b border-line">Accueil</Link> / Commande
       </div>
+      <CheckoutStepper current="livraison" />
       <div className="mb-5 md:mb-7">
         <div className="text-[9px] font-bold tracking-[.2em] uppercase text-accent mb-2">Dernière étape</div>
         <h1 className="font-display font-medium text-[28px] md:text-[clamp(34px,4vw,52px)] leading-[1.08]">

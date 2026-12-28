@@ -7,6 +7,7 @@ import {
   useValidateCoupon,
 } from '../../hooks/useCart'
 import { useAuthStore } from '../../stores/authStore'
+import { CheckoutStepper } from '../../components/checkout/CheckoutStepper'
 
 export function CartPage() {
   const navigate = useNavigate()
@@ -26,6 +27,7 @@ export function CartPage() {
   if (!user) {
     return (
       <div className="shell py-16 md:py-20 px-4 text-center">
+      <CheckoutStepper current="panier" />
         <h1 className="font-display text-2xl md:text-3xl mb-3">Votre panier</h1>
         <p className="text-muted mb-6 text-sm">Connectez-vous pour voir votre panier.</p>
         <Link to="/login" className="btn">Se connecter</Link>
@@ -34,7 +36,8 @@ export function CartPage() {
   }
 
   if (isLoading) {
-    return <div className="shell py-16 md:py-20 text-center text-muted text-sm">Chargement...</div>
+    return <div className="shell py-16 md:py-20 text-center text-muted text-sm">
+      <CheckoutStepper current="panier" />Chargement...</div>
   }
 
   const items = cart?.items ?? []
@@ -43,6 +46,7 @@ export function CartPage() {
   if (items.length === 0) {
     return (
       <div className="shell py-8 md:py-14">
+      <CheckoutStepper current="panier" />
         <div className="text-muted text-[10px] mb-3 md:mb-4">
           <Link to="/" className="border-b border-line">Accueil</Link> / Panier
         </div>
@@ -82,6 +86,7 @@ export function CartPage() {
 
   return (
     <div className="shell py-8 md:py-14">
+      <CheckoutStepper current="panier" />
       <div className="text-muted text-[10px] mb-3 md:mb-4">
         <Link to="/" className="border-b border-line">Accueil</Link> / Panier
       </div>
