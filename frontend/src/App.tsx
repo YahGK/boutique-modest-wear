@@ -135,9 +135,11 @@ export default function App() {
       >
         <Route index element={<SellerDashboard />} />
         <Route path="produits" element={<SellerProducts />} />
+        <Route path="commandes" element={<SellerOrders />} />
         <Route path="boutique" element={<SellerStore />} />
         <Route path="revenus" element={<SellerRevenues />} />
         <Route path="commissions" element={<SellerCommissions />} />
+        <Route path="methodes-paiement" element={<SellerPaymentMethods />} />
         <Route path="payouts" element={<SellerPayouts />} />
         <Route path="abonnement" element={<SellerSubscription />} />
         <Route path="factures" element={<SellerInvoices />} />
@@ -156,6 +158,7 @@ export default function App() {
         }
       >
         <Route index element={<ClientDashboard />} />
+        <Route path="commandes" element={<ClientOrders />} />
         <Route path="commandes/:number" element={<ClientOrderDetail />} />
         <Route path="profil" element={<ClientProfile />} />
         <Route path="adresses" element={<ClientAddresses />} />
