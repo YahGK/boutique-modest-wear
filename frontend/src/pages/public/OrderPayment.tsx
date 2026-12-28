@@ -75,8 +75,8 @@ export function OrderPaymentPage() {
   })
 
   const { data: methodsData } = useQuery<PaymentMethod[]>({
-    queryKey: ['public-payment-methods'],
-    queryFn: async () => (await api.get('/payments/payment-methods/')).data,
+    queryKey: ['order-payment-methods', number],
+    queryFn: async () => (await api.get(`/payments/orders/${number}/payment-methods/`)).data,
     enabled: !!number,
   })
   const methods: PaymentMethod[] = Array.isArray(methodsData) ? methodsData : []
@@ -212,7 +212,7 @@ export function OrderPaymentPage() {
 
           {canUpload && (
             <>
-              <section className="store-panel">
+              <section className="store-panel relative border-l-4 border-l-[#C9A96E] bg-[#FEFCF7]">
                 <div className="flex items-start gap-3 pb-4 border-b border-line mb-5">
                   <span className="w-8 h-8 border border-accent text-accent-dark grid place-items-center text-[11px] font-bold flex-shrink-0">01</span>
                   <div>

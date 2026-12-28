@@ -250,7 +250,7 @@ export function CheckoutPage() {
             )}
           </section>
 
-          <section className="store-panel">
+          <section className="store-panel relative border-l-4 border-l-[#C9A96E] bg-[#FEFCF7]">
             <h2>Méthode de paiement</h2>
             {methodsLoading ? (
               <div className="text-muted text-sm">Chargement des méthodes...</div>
