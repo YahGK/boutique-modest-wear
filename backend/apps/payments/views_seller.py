@@ -1,7 +1,7 @@
 """Endpoints vendeur pour la gestion des methodes de paiement + preuves."""
 from django.shortcuts import get_object_or_404
 from rest_framework import status
-from rest_framework.parsers import MultiPartParser, FormParser
+from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -33,7 +33,7 @@ def _seller_store(request):
 class SellerPaymentMethodListCreateView(APIView):
     """GET/POST /api/seller/payments/methods/"""
     permission_classes = [IsVendeur]
-    parser_classes = [MultiPartParser, FormParser]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def get(self, request):
         store = _seller_store(request)
@@ -54,7 +54,7 @@ class SellerPaymentMethodListCreateView(APIView):
 class SellerPaymentMethodDetailView(APIView):
     """GET/PATCH/DELETE /api/seller/payments/methods/<id>/"""
     permission_classes = [IsVendeur]
-    parser_classes = [MultiPartParser, FormParser]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def _get(self, request, pk):
         store = _seller_store(request)

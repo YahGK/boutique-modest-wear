@@ -278,10 +278,11 @@ function MethodFormModal({ method, onClose }: { method: PaymentMethod | null; on
       fd.append('display_order', String(form.display_order))
       if (logoFile) fd.append('logo', logoFile)
 
+      const config = { headers: { 'Content-Type': 'multipart/form-data' } }
       if (method) {
-        await api.patch(`/seller/payments/methods/${method.id}/`, fd)
+        await api.patch(`/seller/payments/methods/${method.id}/`, fd, config)
       } else {
-        await api.post('/seller/payments/methods/', fd)
+        await api.post('/seller/payments/methods/', fd, config)
       }
       qc.invalidateQueries({ queryKey: ['seller-payment-methods'] })
       onClose()
