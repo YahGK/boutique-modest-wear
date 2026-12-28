@@ -93,6 +93,8 @@ urlpatterns = [
     path("api/seller/suborders/", include("apps.orders.urls_seller")),
     # --- FIN ---
 
+    path("api/seller/payments/", include("apps.payments.urls_seller")),
+    path("api/seller/suborders/", include("apps.orders.urls_seller")),
     path("api/seller/", include("apps.payouts.urls_seller")),
     path("api/seller/", include("apps.sellers.urls_seller")),
 
