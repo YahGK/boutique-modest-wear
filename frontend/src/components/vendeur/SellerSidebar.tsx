@@ -1,4 +1,4 @@
-﻿import { NavLink, Link } from 'react-router-dom'
+import { NavLink, Link } from 'react-router-dom'
 import { useAuthStore } from '../../stores/authStore'
 
 const ICONS = {
@@ -89,6 +89,13 @@ const ICONS = {
       <polyline points="12 19 5 12 12 5" />
     </svg>
   ),
+  wallet: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="w-[18px] h-[18px]">
+      <path d="M21 12V7H5a2 2 0 0 1 0-4h14v4" />
+      <path d="M3 5v14a2 2 0 0 0 2 2h16v-5" />
+      <path d="M18 12a2 2 0 0 0 0 4h4v-4Z" />
+    </svg>
+  ),
 }
 
 type IconKey = keyof typeof ICONS
@@ -113,6 +120,7 @@ const BUSINESS: NavItem[] = [
   { to: '/vendeur/revenus', label: 'Revenus', icon: 'chart' },
   { to: '/vendeur/commissions', label: 'Commissions', icon: 'percent' },
   { to: '/vendeur/payouts', label: 'Versements', icon: 'transfer' },
+  { to: '/vendeur/methodes-paiement', label: 'Méthodes de paiement', icon: 'wallet' },
   { to: '/vendeur/abonnement', label: 'Abonnement', icon: 'card' },
   { to: '/vendeur/factures', label: 'Factures', icon: 'receipt' },
 ]
