@@ -8,8 +8,13 @@ from django.urls import path, include, re_path
 from django.conf import settings
 from django.views.static import serve
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+from apps.contact.views_store import StoreContactMessageCreateView, SellerMessageListView, SellerMessageMarkReadView
 
 urlpatterns = [
+    path("api/contact/store-messages/", StoreContactMessageCreateView.as_view(), name="contact-store-message-create"),
+    path("api/seller/messages/", SellerMessageListView.as_view(), name="seller-message-list"),
+    path("api/seller/messages/<int:pk>/mark-read/", SellerMessageMarkReadView.as_view(), name="seller-message-mark-read"),
+
     path("api/stores/", PublicStoreListView.as_view(), name="public-store-list"),
     path("api/stores/top/", TopStoresView.as_view(), name="public-top-stores"),
     path("api/stores/<slug:slug>/", PublicStoreDetailView.as_view(), name="public-store-detail"),

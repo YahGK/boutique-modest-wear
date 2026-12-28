@@ -26,6 +26,8 @@ class ContactMessage(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
 
+    store = models.ForeignKey("stores.SellerStore", on_delete=models.SET_NULL, null=True, blank=True, related_name="contact_messages", help_text="Boutique concernee (optionnel)")
+
     class Meta:
         ordering = ["-created_at"]
 
