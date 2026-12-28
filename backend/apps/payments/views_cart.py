@@ -60,3 +60,47 @@ class PaymentMethodForCartView(APIView):
         return Response(
             PaymentMethodSerializer(qs, many=True, context={"request": request}).data
         )
+
+class PaymentMethodForOrderView(APIView):
+    """GET /api/payments/orders/<order_number>/payment-methods/
+
+    Renvoie uniquement les methodes de paiement des boutiques concernees
+    par cette commande (via ses suborders).
+
+    - Commande avec vendeurs -> methodes de ces boutiques
+    - Commande uniquement plateforme -> methodes legacy
+    - Order inexistante / pas au user -> 404
+    """
+
+    def get(self, request, order_number):
+        from django.shortcuts import get_object_or_404
+        from rest_framework.permissions import IsAuthenticated
+        from apps.orders.models import Order
+        from apps.stores.models import SellerStore
+
+        if not request.user.is_authenticated:
+            return Response([])
+
+        order = get_object_or_404(Order, number=order_number, user=request.user)
+
+        qs = PaymentMethod.objects.filter(is_active=True).order_by("display_order", "name")
+
+        seller_ids = list(
+            order.suborders
+            .filter(seller__isnull=False)
+            .values_list("seller_id", flat=True)
+            .distinct()
+        )
+
+        if seller_ids:
+            stores = SellerStore.objects.filter(seller_id__in=seller_ids)
+            if stores.exists():
+                qs = qs.filter(store__in=stores)
+            else:
+                qs = qs.filter(store__isnull=True)
+        else:
+            qs = qs.filter(store__isnull=True)
+
+        return Response(
+            PaymentMethodSerializer(qs, many=True, context={"request": request}).data
+        )
