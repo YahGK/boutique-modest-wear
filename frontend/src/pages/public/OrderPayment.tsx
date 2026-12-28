@@ -172,7 +172,7 @@ export function OrderPaymentPage() {
         <Link to="/panier" className="border-b border-line">Panier</Link>{' / '}
         <span className="text-ink font-medium">Paiement</span>
       </div>
-      <CheckoutStepper current={canUpload ? 'paiement' : 'verification'} />
+      <CheckoutStepper current={order.status === 'en_attente_paiement' ? 'paiement' : 'verification'} />
 
       <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-8">
         <div>
