@@ -1,8 +1,38 @@
-import { useState } from 'react'
+﻿import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import api from '../../lib/api'
 import { fmtEUR, fmtDate } from '../../lib/adminHelpers'
+
+const ICON_WALLET = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="w-[18px] h-[18px]">
+    <path d="M21 12V7H5a2 2 0 0 1 0-4h14v4" />
+    <path d="M3 5v14a2 2 0 0 0 2 2h16v-5" />
+    <path d="M18 12a2 2 0 0 0 0 4h4v-4Z" />
+  </svg>
+)
+const ICON_CHART = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="w-[18px] h-[18px]">
+    <path d="M3 3v18h18" />
+    <path d="M7 15l4-4 4 4 5-6" />
+  </svg>
+)
+const ICON_PACKAGE = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="w-[18px] h-[18px]">
+    <path d="M16.5 9.4 7.5 4.21" />
+    <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+    <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+    <line x1="12" y1="22.08" x2="12" y2="12" />
+  </svg>
+)
+const ICON_CART = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="w-[18px] h-[18px]">
+    <circle cx="9" cy="21" r="1" />
+    <circle cx="20" cy="21" r="1" />
+    <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
+  </svg>
+)
 
 interface Kpis {
   total_revenue: string
@@ -77,50 +107,44 @@ export function SellerDashboard() {
 
   const k = data.kpis
   const maxSale = Math.max(...data.sales_by_day.map((x) => Number(x.total)), 1)
-
-  // Top produits (4 premiers du catalogue vendeur)
   const topProducts = products.slice(0, 4)
 
   return (
     <div className="space-y-6">
-      {/* Ligne 1 : 4 cartes KPI façon maquette */}
+      {/* Ligne 1 : 4 cartes KPI */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <KpiCard
-          icon="🔒"
+          icon={ICON_WALLET}
           trend={`${k.orders_count} cmd`}
           value={fmtEUR(k.total_revenue)}
-          label="Ventes totales (net vendeur)"
-          bg="bg-[#EDF5F0]"
+          label="Ventes totales"
         />
         <KpiCard
-          icon="◐"
-          trend={`30j: ${fmtEUR(k.revenue_30d)}`}
+          icon={ICON_CHART}
+          trend={`30j : ${fmtEUR(k.revenue_30d)}`}
           value={fmtEUR(k.balance_available)}
           label="Solde disponible"
-          bg="bg-[#E6F0EA]"
         />
         <KpiCard
-          icon="👥"
+          icon={ICON_PACKAGE}
           trend={`${k.products_count} total`}
           value={k.products_active}
           label="Produits actifs"
-          bg="bg-[#F2F7F3]"
         />
         <KpiCard
-          icon="🛒"
+          icon={ICON_CART}
           trend={`${k.orders_in_progress} en cours`}
           value={k.orders_count}
-          label="Total commandes"
-          bg="bg-[#E9F3ED]"
+          label="Commandes"
         />
       </div>
 
-      {/* Ligne 2 : Graphique (2/3) + Top produits (1/3) */}
+      {/* Ligne 2 : Graphique + Top produits */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
-        {/* Chart */}
-        <div className="xl:col-span-2 bg-[#FAFDFB] border border-[#E3EFE8] rounded-3xl p-6">
+        <div className="xl:col-span-2 relative bg-white border border-[#E5E0D3] rounded-2xl p-6 overflow-hidden">
+          <div className="absolute top-0 left-0 right-0 h-[2px] bg-[#C9A96E]/70" />
           <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-            <h2 className="font-serif text-2xl text-[#1B2B22]">Earning Revenue</h2>
+            <h2 className="font-serif text-2xl text-[#1A3D2E]">Chiffre d'affaires</h2>
             <div className="flex items-center gap-2 text-xs">
               {(['day', 'week', 'month', 'year'] as const).map((p) => (
                 <button
@@ -128,42 +152,40 @@ export function SellerDashboard() {
                   onClick={() => setPeriod(p)}
                   className={`px-3 py-1 rounded-lg capitalize transition ${
                     period === p
-                      ? 'bg-[#1F4D3A] text-white font-semibold'
-                      : 'text-[#5D7567] hover:bg-[#EAF2ED]'
+                      ? 'bg-[#1A3D2E] text-white font-semibold'
+                      : 'text-[#6B7F73] hover:bg-[#FAF9F5]'
                   }`}
                 >
                   {p === 'day' ? 'Jour' : p === 'week' ? 'Semaine' : p === 'month' ? 'Mois' : 'Année'}
                 </button>
               ))}
-              <span className="bg-[#1F4D3A] text-white px-2.5 py-1 rounded-md font-semibold ml-1">
+              <span className="bg-[#C9A96E] text-[#1A3D2E] px-2.5 py-1 rounded-md font-semibold ml-1">
                 2026
               </span>
             </div>
           </div>
 
-          <div className="flex items-end gap-3 h-56 pt-6 pb-2 px-2 border-b border-[#E3EFE8]">
+          <div className="flex items-end gap-3 h-56 pt-6 pb-2 px-2 border-b border-[#E5E0D3]">
             {data.sales_by_day.map((d) => {
               const val = Number(d.total)
               const pct = Math.max((val / maxSale) * 100, 8)
               const isPeak = val === maxSale && val > 0
               return (
                 <div key={d.date} className="flex-1 flex flex-col items-center justify-end h-full gap-2 group">
-                  {/* Tooltip */}
                   <div
                     className={`text-[9px] px-2 py-1 rounded-md whitespace-nowrap transition ${
                       isPeak
-                        ? 'bg-[#1B2B22] text-white opacity-100'
-                        : 'opacity-0 group-hover:opacity-100 bg-[#1F4D3A] text-white'
+                        ? 'bg-[#1A3D2E] text-white opacity-100'
+                        : 'opacity-0 group-hover:opacity-100 bg-[#1A3D2E] text-white'
                     }`}
                   >
                     {d.date.slice(5)} · {fmtEUR(d.total)}
                   </div>
-                  {/* Barre */}
                   <div
                     className={`w-full max-w-[42px] rounded-full transition-all ${
                       isPeak
-                        ? 'bg-gradient-to-t from-[#1F4D3A] to-[#3B8263]'
-                        : 'bg-gradient-to-t from-[#9BC9B1] to-[#D7ECE1] group-hover:from-[#3B8263] group-hover:to-[#8BC2A6]'
+                        ? 'bg-gradient-to-t from-[#1A3D2E] to-[#2A5741]'
+                        : 'bg-gradient-to-t from-[#C9A96E] to-[#E5D5A8] group-hover:from-[#1A3D2E] group-hover:to-[#2A5741]'
                     }`}
                     style={{ height: `${pct}%` }}
                   />
@@ -174,21 +196,21 @@ export function SellerDashboard() {
           </div>
         </div>
 
-        {/* Colonne droite : Produits vendeur */}
-        <div className="bg-[#FAFDFB] border border-[#E3EFE8] rounded-3xl p-5 flex flex-col gap-5">
+        <div className="relative bg-white border border-[#E5E0D3] rounded-2xl p-5 flex flex-col gap-5 overflow-hidden">
+          <div className="absolute top-0 left-0 right-0 h-[2px] bg-[#C9A96E]/70" />
           <div>
-            <h3 className="text-sm font-bold text-[#1B2B22] mb-3">Produits en attente</h3>
+            <h3 className="font-serif text-lg text-[#1A3D2E] mb-3">Produits en attente</h3>
             {data.pending_products.length === 0 ? (
               <p className="text-xs text-[#6B7F73] py-2">Aucun produit en modération.</p>
             ) : (
               <div className="space-y-3">
                 {data.pending_products.slice(0, 3).map((p) => (
                   <div key={p.id} className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-[#EAF2ED] grid place-items-center text-[#1F4D3A] text-sm shrink-0">
-                      ◇
+                    <div className="w-10 h-10 rounded-lg bg-[#FAF9F5] grid place-items-center text-[#1A3D2E] shrink-0 border border-[#E5E0D3]">
+                      {ICON_PACKAGE}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <strong className="block text-xs text-[#1B2B22] truncate">{p.name}</strong>
+                      <strong className="block text-xs text-[#1A3D2E] truncate">{p.name}</strong>
                       <small className="text-[10px] text-[#6B7F73]">En attente admin</small>
                     </div>
                   </div>
@@ -197,8 +219,8 @@ export function SellerDashboard() {
             )}
           </div>
 
-          <div className="border-t border-[#E3EFE8] pt-4">
-            <h3 className="text-sm font-bold text-[#1B2B22] mb-3">Top Selling Product</h3>
+          <div className="border-t border-[#E5E0D3] pt-4">
+            <h3 className="font-serif text-lg text-[#1A3D2E] mb-3">Meilleures ventes</h3>
             {topProducts.length === 0 ? (
               <p className="text-xs text-[#6B7F73]">Aucun produit pour le moment.</p>
             ) : (
@@ -207,16 +229,16 @@ export function SellerDashboard() {
                   const img = prod.images?.[0]?.image_url
                   return (
                     <div key={prod.id} className="flex items-center gap-3">
-                      <div className="w-11 h-11 rounded-xl overflow-hidden bg-[#EAF2ED] shrink-0 grid place-items-center">
+                      <div className="w-11 h-11 rounded-lg overflow-hidden bg-[#FAF9F5] border border-[#E5E0D3] shrink-0 grid place-items-center">
                         {img ? (
                           <img src={img} alt={prod.name} className="w-full h-full object-cover" />
                         ) : (
-                          <span className="text-[#1F4D3A] text-lg">❖</span>
+                          <span className="text-[#C9A96E]">{ICON_PACKAGE}</span>
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <strong className="block text-xs text-[#1B2B22] truncate">{prod.name}</strong>
-                        <small className="text-[11px] text-[#3B8263] font-semibold">
+                        <strong className="block text-xs text-[#1A3D2E] truncate">{prod.name}</strong>
+                        <small className="text-[11px] text-[#C9A96E] font-semibold">
                           {fmtEUR(prod.promo_price ?? prod.base_price)}
                         </small>
                       </div>
@@ -229,13 +251,14 @@ export function SellerDashboard() {
         </div>
       </div>
 
-      {/* Ligne 3 : Recent Order */}
-      <div className="bg-[#FAFDFB] border border-[#E3EFE8] rounded-3xl p-6">
+      {/* Ligne 3 : Commandes récentes */}
+      <div className="relative bg-white border border-[#E5E0D3] rounded-2xl p-6 overflow-hidden">
+        <div className="absolute top-0 left-0 right-0 h-[2px] bg-[#C9A96E]/70" />
         <div className="flex items-center justify-between mb-5">
-          <h2 className="font-serif text-2xl text-[#1B2B22]">Recent Order</h2>
+          <h2 className="font-serif text-2xl text-[#1A3D2E]">Commandes récentes</h2>
           <Link
             to="/vendeur/commandes"
-            className="text-xs font-semibold text-[#1F4D3A] hover:underline"
+            className="text-xs font-semibold text-[#C9A96E] hover:text-[#1A3D2E] transition-colors"
           >
             Voir toutes les commandes →
           </Link>
@@ -244,7 +267,7 @@ export function SellerDashboard() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-[11px] uppercase tracking-wider text-[#6B7F73] border-b border-[#E3EFE8]">
+              <tr className="text-left text-[10px] uppercase tracking-[0.15em] text-[#6B7F73] border-b border-[#E5E0D3]">
                 <th className="pb-3 font-semibold">N° Commande</th>
                 <th className="pb-3 font-semibold">Client</th>
                 <th className="pb-3 font-semibold">Date</th>
@@ -253,7 +276,7 @@ export function SellerDashboard() {
                 <th className="pb-3 font-semibold">Statut</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#EEF5F0]">
+            <tbody className="divide-y divide-[#F0EDE4]">
               {data.recent_orders.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-10 text-center text-xs text-[#6B7F73]">
@@ -262,14 +285,14 @@ export function SellerDashboard() {
                 </tr>
               ) : (
                 data.recent_orders.map((o) => (
-                  <tr key={o.id} className="hover:bg-[#F3F8F5] transition-colors">
-                    <td className="py-3.5 font-semibold text-[#1B2B22] text-xs">{o.number}</td>
+                  <tr key={o.id} className="hover:bg-[#FAF9F5] transition-colors">
+                    <td className="py-3.5 font-semibold text-[#1A3D2E] text-xs">{o.number}</td>
                     <td className="py-3.5 text-xs text-[#3C5547]">{o.customer_email ?? '—'}</td>
                     <td className="py-3.5 text-xs text-[#6B7F73]">{fmtDate(o.created_at)}</td>
-                    <td className="py-3.5 font-semibold text-xs text-[#1B2B22]">{fmtEUR(o.total)}</td>
-                    <td className="py-3.5 font-semibold text-xs text-[#1F4D3A]">{fmtEUR(o.seller_payout_total)}</td>
+                    <td className="py-3.5 font-semibold text-xs text-[#1A3D2E]">{fmtEUR(o.total)}</td>
+                    <td className="py-3.5 font-semibold text-xs text-[#C9A96E]">{fmtEUR(o.seller_payout_total)}</td>
                     <td className="py-3.5">
-                      <StatusBadgeGreen status={o.status} />
+                      <StatusBadge status={o.status} />
                     </td>
                   </tr>
                 ))
@@ -287,35 +310,36 @@ function KpiCard({
   trend,
   value,
   label,
-  bg,
 }: {
-  icon: string
+  icon: ReactNode
   trend: string
   value: string | number
   label: string
-  bg: string
 }) {
   return (
-    <div className={`${bg} rounded-3xl p-5 flex flex-col justify-between min-h-[128px] border border-[#E3EFE8]`}>
-      <div className="flex items-center justify-between text-xs text-[#3C5547]">
-        <span className="w-8 h-8 rounded-full bg-white/80 grid place-items-center text-sm text-[#1F4D3A]">
+    <div className="relative bg-white border border-[#E5E0D3] rounded-2xl p-5 flex flex-col justify-between min-h-[132px] overflow-hidden hover:border-[#C9A96E]/50 transition-colors">
+      <div className="absolute top-0 left-0 right-0 h-[2px] bg-[#C9A96E]/70" />
+      <div className="flex items-center justify-between gap-2">
+        <span className="w-9 h-9 rounded-full bg-[#FAF9F5] grid place-items-center text-[#1A3D2E] shrink-0">
           {icon}
         </span>
-        <span className="text-[10px] font-semibold text-[#1F4D3A] bg-white/70 px-2 py-0.5 rounded-full">
+        <span className="text-[10px] font-semibold uppercase tracking-wider text-[#1A3D2E] bg-[#FAF9F5] px-2 py-1 rounded truncate max-w-[140px]">
           {trend}
         </span>
       </div>
       <div className="mt-4">
-        <div className="font-sans font-extrabold text-2xl text-[#1B2B22] tracking-tight truncate">
+        <div className="font-serif text-[28px] leading-none text-[#1A3D2E] tracking-tight truncate">
           {value}
         </div>
-        <div className="text-xs text-[#5D7567] mt-1">{label}</div>
+        <div className="text-[11px] uppercase tracking-wider text-[#6B7F73] mt-2">
+          {label}
+        </div>
       </div>
     </div>
   )
 }
 
-function StatusBadgeGreen({ status }: { status: string }) {
+function StatusBadge({ status }: { status: string }) {
   const map: Record<string, { label: string; cls: string }> = {
     livree: { label: 'Livrée', cls: 'bg-[#DCFCE7] text-[#166534]' },
     expediee: { label: 'Expédiée', cls: 'bg-[#E0F2FE] text-[#075985]' },
@@ -324,7 +348,7 @@ function StatusBadgeGreen({ status }: { status: string }) {
     annulee: { label: 'Annulée', cls: 'bg-[#FEE2E2] text-[#991B1B]' },
     remboursee: { label: 'Remboursée', cls: 'bg-[#F3E8FF] text-[#6B21A8]' },
   }
-  const info = map[status] ?? { label: status, cls: 'bg-[#EAF2ED] text-[#1F4D3A]' }
+  const info = map[status] ?? { label: status, cls: 'bg-[#FAF9F5] text-[#1A3D2E]' }
   return (
     <span className={`inline-flex items-center px-3 py-1 rounded-full text-[11px] font-semibold ${info.cls}`}>
       {info.label}
