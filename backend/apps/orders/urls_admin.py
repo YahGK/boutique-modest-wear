@@ -2,7 +2,6 @@ from django.urls import path
 from .views_admin import (
     AdminOrderListView,
     AdminOrderDetailView,
-    AdminOrderStatusUpdateView,
     AdminOrdersStatsView,
     AdminOrderArchivesView,
     AdminCustomerDossierView,
@@ -16,5 +15,4 @@ urlpatterns = [
     path("customer/<int:user_id>/dossier/", AdminCustomerDossierView.as_view(), name="admin_customer_dossier"),
     path("clients-with-orders/", AdminClientsWithOrdersView.as_view(), name="admin_clients_with_orders"),
     path("<int:pk>/", AdminOrderDetailView.as_view(), name="admin_order_detail"),
-    path("<int:pk>/status/", AdminOrderStatusUpdateView.as_view(), name="admin_order_status"),
 ]

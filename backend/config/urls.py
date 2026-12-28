@@ -87,6 +87,12 @@ urlpatterns = [
 
     # Payouts (admin + vendeur)
     path("api/admin/payouts/", include("apps.payouts.urls_admin")),
+
+    # --- NOUVEAU : paiement + commande par boutique (vendeur) ---
+    path("api/seller/payments/", include("apps.payments.urls_seller")),
+    path("api/seller/suborders/", include("apps.orders.urls_seller")),
+    # --- FIN ---
+
     path("api/seller/", include("apps.payouts.urls_seller")),
     path("api/seller/", include("apps.sellers.urls_seller")),
 

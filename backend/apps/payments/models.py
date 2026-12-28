@@ -1,10 +1,10 @@
 # apps/payments/models.py
 """
 Paiement par preuve manuelle :
-- Payment : entête du paiement (méthode, montant) lié 1-1 à la commande
-- PaymentProof : fichier justificatif déposé par le client, avec 3 états.
-  Le fichier est stocké dans media/payment_proofs/ (dossier distinct de products/).
-  L'accès à ce dossier sera protégé par un endpoint authentifié à l'Étape 2C.
+- Payment : entete du paiement (methode, montant) lie 1-1 a la commande
+- PaymentProof : fichier justificatif depose par le client, avec 3 etats.
+  Le fichier est stocke dans media/payment_proofs/ (dossier distinct de products/).
+  L'acces a ce dossier sera protege par un endpoint authentifie a l'Etape 2C.
 """
 import uuid
 from django.conf import settings
@@ -38,7 +38,7 @@ class Payment(models.Model):
     )
     method = models.CharField(max_length=20, choices=Method.choices, default=Method.VIREMENT)
     amount = models.DecimalField(max_digits=10, decimal_places=2)
-    note = models.TextField(blank=True, help_text="Instructions / référence de paiement")
+    note = models.TextField(blank=True, help_text="Instructions / reference de paiement")
     created_at = models.DateTimeField(auto_now_add=True)
 
     payment_method = models.ForeignKey(
@@ -59,9 +59,20 @@ class Payment(models.Model):
 
 
 class PaymentMethod(models.Model):
-    """Methode de paiement manuelle (Waafi, D-Money, CACBank, ...)."""
-    name = models.CharField(max_length=100, unique=True)
-    code = models.SlugField(max_length=50, unique=True)
+    """Methode de paiement manuelle, rattachee a une boutique.
+
+    Chaque boutique (SellerStore) a ses propres methodes. Le champ store=None
+    est reserve aux methodes legacy (creees avant la refonte).
+    """
+    store = models.ForeignKey(
+        "stores.SellerStore",
+        on_delete=models.CASCADE,
+        null=True, blank=True,
+        related_name="payment_methods",
+        help_text="Boutique proprietaire (null = methode legacy globale)",
+    )
+    name = models.CharField(max_length=100)
+    code = models.SlugField(max_length=50)
     logo = models.ImageField(upload_to=payment_method_logo_path, blank=True, null=True)
     description = models.TextField(blank=True)
     instructions = models.TextField(blank=True)
@@ -84,33 +95,44 @@ class PaymentMethod(models.Model):
         ordering = ["display_order", "name"]
         verbose_name = "Methode de paiement"
         verbose_name_plural = "Methodes de paiement"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["store", "code"],
+                name="uniq_payment_method_code_per_store",
+            ),
+            models.UniqueConstraint(
+                fields=["store", "name"],
+                name="uniq_payment_method_name_per_store",
+            ),
+        ]
 
     def __str__(self):
-        return f"{self.name} ({self.code})"
+        store_label = self.store.slug if self.store_id else "legacy"
+        return f"{self.name} ({self.code}) @ {store_label}"
 
 
 class PaymentProof(models.Model):
     """
-    Preuve de paiement envoyée par le client (capture, photo, PDF...).
-    Le client peut en envoyer plusieurs successives ; la dernière est considérée
+    Preuve de paiement envoyee par le client (capture, photo, PDF...).
+    Le client peut en envoyer plusieurs successives ; la derniere est consideree
     comme la preuve active. Les anciennes preuves restent consultables pour audit.
     """
 
     class Status(models.TextChoices):
-        EN_ATTENTE = "en_attente", "En attente de vérification"
-        ACCEPTE = "accepte", "Paiement accepté"
-        REFUSE = "refuse", "Paiement refusé"
+        EN_ATTENTE = "en_attente", "En attente de verification"
+        ACCEPTE = "accepte", "Paiement accepte"
+        REFUSE = "refuse", "Paiement refuse"
 
     payment = models.ForeignKey(Payment, on_delete=models.CASCADE, related_name="proofs")
     file = models.FileField(
         upload_to=payment_proof_path,
         validators=[FileExtensionValidator(["jpg", "jpeg", "png", "webp", "pdf"])],
     )
-    note = models.TextField(blank=True, help_text="Note laissée par le client")
+    note = models.TextField(blank=True, help_text="Note laissee par le client")
 
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.EN_ATTENTE)
     rejection_reason = models.TextField(
-        blank=True, help_text="Obligatoire si status = refusé"
+        blank=True, help_text="Obligatoire si status = refuse"
     )
 
     uploaded_at = models.DateTimeField(auto_now_add=True)
