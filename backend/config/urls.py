@@ -11,6 +11,7 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from apps.contact.views_store import StoreContactMessageCreateView, SellerMessageListView, SellerMessageMarkReadView
 
 urlpatterns = [
+    path("api/messages/", include("apps.messaging.urls")),
     path("api/contact/store-messages/", StoreContactMessageCreateView.as_view(), name="contact-store-message-create"),
     path("api/seller/messages/", SellerMessageListView.as_view(), name="seller-message-list"),
     path("api/seller/messages/<int:pk>/mark-read/", SellerMessageMarkReadView.as_view(), name="seller-message-mark-read"),

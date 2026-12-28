@@ -38,6 +38,7 @@ LOCAL_APPS = [
     "apps.shipments",
     "apps.notifications",
     "apps.contact",
+    "apps.messaging",
     "apps.reviews",
     "apps.wishlist",
     "apps.promotions",
