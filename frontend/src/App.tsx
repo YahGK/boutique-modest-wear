@@ -27,10 +27,6 @@ import { AdminApplications } from './pages/admin/Applications'
 import { AdminStores } from './pages/admin/Stores'
 import { AdminProducts } from './pages/admin/Products'
 import { AdminModeration } from './pages/admin/Moderation'
-import { AdminOrders } from './pages/admin/Orders'
-import { AdminPayments } from './pages/admin/Payments'
-import { AdminPaymentArchives } from './pages/admin/PaymentArchives'
-import { AdminPaymentMethods } from './pages/admin/PaymentMethods'
 import { AdminCommissions } from './pages/admin/Commissions'
 import { AdminSubscriptions } from './pages/admin/Subscriptions'
 import { AdminPayouts } from './pages/admin/Payouts'
@@ -113,10 +109,6 @@ export default function App() {
         <Route path="boutiques" element={<AdminStores />} />
         <Route path="produits" element={<AdminProducts />} />
         <Route path="moderation" element={<AdminModeration />} />
-        <Route path="commandes" element={<AdminOrders />} />
-        <Route path="paiements" element={<AdminPayments />} />
-        <Route path="paiements/archives" element={<AdminPaymentArchives />} />
-        <Route path="methodes-paiement" element={<AdminPaymentMethods />} />
         <Route path="commissions" element={<AdminCommissions />} />
         <Route path="abonnements" element={<AdminSubscriptions />} />
         <Route path="versements" element={<AdminPayouts />} />
@@ -143,11 +135,9 @@ export default function App() {
       >
         <Route index element={<SellerDashboard />} />
         <Route path="produits" element={<SellerProducts />} />
-        <Route path="commandes" element={<SellerOrders />} />
         <Route path="boutique" element={<SellerStore />} />
         <Route path="revenus" element={<SellerRevenues />} />
         <Route path="commissions" element={<SellerCommissions />} />
-        <Route path="methodes-paiement" element={<SellerPaymentMethods />} />
         <Route path="payouts" element={<SellerPayouts />} />
         <Route path="abonnement" element={<SellerSubscription />} />
         <Route path="factures" element={<SellerInvoices />} />
@@ -166,7 +156,6 @@ export default function App() {
         }
       >
         <Route index element={<ClientDashboard />} />
-        <Route path="commandes" element={<ClientOrders />} />
         <Route path="commandes/:number" element={<ClientOrderDetail />} />
         <Route path="profil" element={<ClientProfile />} />
         <Route path="adresses" element={<ClientAddresses />} />

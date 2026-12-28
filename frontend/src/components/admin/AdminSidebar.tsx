@@ -28,16 +28,12 @@ const SECTIONS: MenuSection[] = [
       { to: '/admin/boutiques', label: 'Boutiques', icon: 'shops' },
       { to: '/admin/produits', label: 'Produits', icon: 'tag' },
       { to: '/admin/moderation', label: 'Modération', icon: 'shield' },
-      { to: '/admin/commandes', label: 'Commandes', icon: 'box' },
       { to: '/admin/avis', label: 'Avis', icon: 'star' },
     ],
   },
   {
     title: 'Finances',
     items: [
-      { to: '/admin/paiements', label: 'Paiements', icon: 'card' },
-      { to: '/admin/paiements/archives', label: 'Archives paiements', icon: 'card' },
-      { to: '/admin/methodes-paiement', label: 'Méthodes de paiement', icon: 'card' },
       { to: '/admin/commissions', label: 'Commissions', icon: 'percent' },
       { to: '/admin/abonnements', label: 'Abonnements', icon: 'badge' },
       { to: '/admin/versements', label: 'Versements', icon: 'arrow' },
