@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import api from '../../lib/api'
 import { fmtEUR, fmtDate } from '../../lib/adminHelpers'
@@ -58,6 +58,7 @@ interface PaymentMethod {
 
 export function OrderPaymentPage() {
   const { number } = useParams<{ number: string }>()
+  const navigate = useNavigate()
   const qc = useQueryClient()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -123,7 +124,14 @@ export function OrderPaymentPage() {
   const isAccepted = order.status === 'paiement_verifie' || ['en_preparation', 'expediee', 'livree'].includes(order.status)
   const isRefused = order.status === 'annulee' || order.status === 'remboursee'
 
-  const handleFile = (f: File | null) => {
+  useEffect(() => {
+    // Redirige vers verification si deja paye/refuse
+    if (order && order.status !== 'en_attente_paiement' && order.status !== 'preuve_envoyee') {
+      navigate(`/commande/${number}/verification`, { replace: true })
+    }
+  }, [order, number, navigate])
+
+    const handleFile = (f: File | null) => {
     if (!f) { setSelectedFile(null); return }
     if (f.size > 10 * 1024 * 1024) {
       setErrorMsg('Le fichier dépasse 10 Mo.')

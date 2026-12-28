@@ -6,7 +6,9 @@ import { Home } from './pages/Home'
 import { ProductDetailPage } from './pages/public/ProductDetail'
 import { CartPage } from './pages/public/Cart'
 import { FavoritesPage } from './pages/public/Favorites'
-import { CheckoutPage } from './pages/public/Checkout'
+import { CheckoutDeliveryPage } from './pages/public/CheckoutDelivery'
+import { CheckoutPaymentPage } from './pages/public/CheckoutPayment'
+import { OrderVerificationPage } from './pages/public/OrderVerification'
 import { OrderPaymentPage } from './pages/public/OrderPayment'
 import { NotFound } from './pages/NotFound'
 import { Login } from './pages/auth/Login'
@@ -188,8 +190,10 @@ export default function App() {
         <Route path="/messages" element={<Navigate to="/compte/messages" replace />} />
         <Route path="/panier" element={<CartPage />} />
         <Route path="/favoris" element={<FavoritesPage />} />
-        <Route path="/checkout" element={<CheckoutPage />} />
+        <Route path="/checkout" element={<CheckoutDeliveryPage />} />
+        <Route path="/checkout/paiement" element={<CheckoutPaymentPage />} />
         <Route path="/commande/:number/paiement" element={<OrderPaymentPage />} />
+        <Route path="/commande/:number/verification" element={<OrderVerificationPage />} />
         <Route path="/login" element={<Login />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
