@@ -95,7 +95,17 @@ class PaymentProofFileView(APIView):
         user = request.user
         is_owner = proof.payment.order.user_id == user.id
         is_admin_or_manager = user.is_authenticated and (user.is_admin or user.is_manager)
-        if not (is_owner or is_admin_or_manager):
+        # Vendeur : peut voir la preuve si au moins un de ses suborders est dans cette commande
+        is_seller_of_order = False
+        if user.is_authenticated and getattr(user, "role", None) == "vendeur":
+            try:
+                seller_profile = user.seller_profile
+                is_seller_of_order = proof.payment.order.suborders.filter(
+                    seller=seller_profile
+                ).exists()
+            except Exception:
+                pass
+        if not (is_owner or is_admin_or_manager or is_seller_of_order):
             return Response(status=status.HTTP_404_NOT_FOUND)
 
         try:

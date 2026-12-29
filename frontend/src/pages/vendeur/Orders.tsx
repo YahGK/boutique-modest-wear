@@ -14,6 +14,23 @@ interface SubOrderList {
   customer_email: string | null
   items_count: number
   created_at: string
+  proof_status?: 'none' | 'en_attente' | 'accepte' | 'refuse'
+  proof_id?: number | null
+  has_pending_proof?: boolean
+  has_accepted_proof?: boolean
+  order_status?: string | null
+  order_id?: number | null
+}
+
+interface OrdersStats {
+  total_orders: number
+  total_revenue: string
+  total_commission: string
+  total_net: string
+  pending_proofs: number
+  pending_orders: number
+  commissioned_orders: number
+  pending_commission_orders: number
 }
 
 interface SubOrderDetail {
@@ -34,6 +51,7 @@ interface SubOrderDetail {
     product: number
     product_slug: string | null
     product_name: string
+    product_image?: string | null
     variant_label: string
     quantity: number
     unit_price: string
@@ -65,46 +83,52 @@ interface PaymentProof {
   verified_by_email: string | null
 }
 
-const FILTERS = [
-  { value: '', label: 'Toutes' },
+const STATUS_FILTERS = [
+  { value: '', label: 'Tous les statuts' },
   { value: 'en_attente', label: 'En attente' },
-  { value: 'en_preparation', label: 'En préparation' },
-  { value: 'expediee', label: 'Expédiées' },
-  { value: 'livree', label: 'Livrées' },
-  { value: 'annulee', label: 'Annulées' },
+  { value: 'en_preparation', label: 'En preparation' },
+  { value: 'expediee', label: 'Expediees' },
+  { value: 'livree', label: 'Livrees' },
+  { value: 'annulee', label: 'Annulees' },
 ]
 
 const NEXT_STATUS: Record<string, Array<{ value: string; label: string }>> = {
   en_attente: [
-    { value: 'en_preparation', label: 'Démarrer la préparation' },
+    { value: 'en_preparation', label: 'Demarrer preparation' },
     { value: 'annulee', label: 'Annuler' },
   ],
   en_preparation: [
-    { value: 'expediee', label: 'Marquer expédiée' },
+    { value: 'expediee', label: 'Marquer expediee' },
     { value: 'annulee', label: 'Annuler' },
   ],
   expediee: [
-    { value: 'livree', label: 'Marquer livrée' },
+    { value: 'livree', label: 'Marquer livree' },
   ],
 }
 
-const PROOF_STATUS_STYLE: Record<string, string> = {
-  en_attente: 'bg-amber-50 text-amber-800 border-amber-300',
-  accepte: 'bg-green-50 text-green-800 border-green-300',
-  refuse: 'bg-red-50 text-red-800 border-red-300',
+const PROOF_BADGE: Record<string, { label: string; cls: string }> = {
+  none: { label: 'Aucune preuve', cls: 'bg-[#FAF9F5] text-[#6B7F73] border-[#E5E0D3]' },
+  en_attente: { label: 'Preuve a verifier', cls: 'bg-amber-50 text-amber-800 border-amber-300' },
+  accepte: { label: 'Preuve acceptee', cls: 'bg-green-50 text-green-800 border-green-300' },
+  refuse: { label: 'Preuve refusee', cls: 'bg-red-50 text-red-700 border-red-300' },
 }
 
 export function SellerOrders() {
   const [tab, setTab] = useState<'orders' | 'proofs'>('orders')
-  const [filter, setFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
   const [detailId, setDetailId] = useState<number | null>(null)
 
   const { data: orders = [], isLoading } = useQuery<SubOrderList[]>({
-    queryKey: ['seller-orders', filter],
+    queryKey: ['seller-orders', statusFilter],
     queryFn: async () => {
-      const qs = filter ? `?status=${filter}` : ''
+      const qs = statusFilter ? `?status=${statusFilter}` : ''
       return (await api.get(`/seller/orders/${qs}`)).data
     },
+  })
+
+  const { data: stats } = useQuery<OrdersStats>({
+    queryKey: ['seller-orders-stats'],
+    queryFn: async () => (await api.get('/seller/orders/stats/')).data,
   })
 
   const { data: proofs = [], isLoading: proofsLoading } = useQuery<PaymentProof[]>({
@@ -122,9 +146,43 @@ export function SellerOrders() {
       <div>
         <h1 className="font-serif text-4xl text-[#1A3D2E]">Mes commandes</h1>
         <p className="text-sm text-[#6B7F73] mt-1">
-          Validez les preuves de paiement de vos clientes et suivez l'avancement de vos commandes.
+          Verifiez les preuves de paiement de vos clientes et suivez vos commandes.
         </p>
       </div>
+
+      {stats && (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <KpiCard label="Ventes" value={stats.total_orders} hint={`${stats.commissioned_orders} validee(s)`} accent="neutral" />
+          <KpiCard label="Chiffre d'affaires" value={fmtEUR(stats.total_revenue)} hint="Total clients" accent="gold" />
+          <KpiCard label="Commission (10%)" value={fmtEUR(stats.total_commission)} hint="A reverser" accent="red" />
+          <KpiCard label="Net vendeur" value={fmtEUR(stats.total_net)} hint="Ce que vous gardez" accent="green" />
+        </div>
+      )}
+
+      {stats && (stats.pending_proofs > 0 || stats.pending_orders > 0) && (
+        <div className="flex flex-wrap gap-3">
+          {stats.pending_proofs > 0 && (
+            <div className="flex-1 min-w-[240px] bg-amber-50 border border-amber-300 rounded-xl p-4">
+              <div className="text-sm font-semibold text-amber-800">
+                {stats.pending_proofs} preuve{stats.pending_proofs > 1 ? 's' : ''} en attente
+              </div>
+              <div className="text-xs text-amber-700 mt-1">
+                Verifiez la preuve et acceptez/refusez.
+              </div>
+            </div>
+          )}
+          {stats.pending_orders > 0 && (
+            <div className="flex-1 min-w-[240px] bg-red-50 border border-red-300 rounded-xl p-4">
+              <div className="text-sm font-semibold text-red-700">
+                {stats.pending_orders} commande{stats.pending_orders > 1 ? 's' : ''} sans preuve
+              </div>
+              <div className="text-xs text-red-600 mt-1">
+                La cliente n'a pas encore envoye sa preuve.
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="flex gap-1 border-b border-[#E5E0D3]">
         <button
@@ -158,34 +216,53 @@ export function SellerOrders() {
         <OrdersTab
           orders={orders}
           isLoading={isLoading}
-          filter={filter}
-          setFilter={setFilter}
+          statusFilter={statusFilter}
+          setStatusFilter={setStatusFilter}
           onDetail={setDetailId}
         />
       )}
 
-      {tab === 'proofs' && (
-        <ProofsTab proofs={proofs} isLoading={proofsLoading} />
-      )}
+      {tab === 'proofs' && <ProofsTab proofs={proofs} isLoading={proofsLoading} />}
 
       {detailId !== null && (
-        <OrderDetailModal id={detailId} onClose={() => setDetailId(null)} />
+        <OrderDetailModal id={detailId} onClose={() => setDetailId(null)} proofs={proofs} />
       )}
     </div>
   )
 }
 
+function KpiCard({
+  label, value, hint, accent,
+}: {
+  label: string
+  value: string | number
+  hint?: string
+  accent: 'neutral' | 'gold' | 'red' | 'green'
+}) {
+  const topBar = {
+    neutral: 'bg-[#6B7F73]',
+    gold: 'bg-[#C9A96E]',
+    red: 'bg-[#B5484A]',
+    green: 'bg-[#166534]',
+  }[accent]
+
+  return (
+    <div className="relative bg-white border border-[#E5E0D3] rounded-2xl p-5 overflow-hidden">
+      <div className={`absolute top-0 left-0 right-0 h-[3px] ${topBar}`} />
+      <div className="text-[10px] uppercase tracking-[0.15em] text-[#6B7F73] font-semibold mb-2">{label}</div>
+      <div className="font-serif text-2xl text-[#1A3D2E] leading-none">{value}</div>
+      {hint && <div className="text-[11px] text-[#6B7F73] mt-2">{hint}</div>}
+    </div>
+  )
+}
+
 function OrdersTab({
-  orders,
-  isLoading,
-  filter,
-  setFilter,
-  onDetail,
+  orders, isLoading, statusFilter, setStatusFilter, onDetail,
 }: {
   orders: SubOrderList[]
   isLoading: boolean
-  filter: string
-  setFilter: (v: string) => void
+  statusFilter: string
+  setStatusFilter: (v: string) => void
   onDetail: (id: number) => void
 }) {
   const qc = useQueryClient()
@@ -195,20 +272,19 @@ function OrdersTab({
       (await api.patch(`/seller/suborders/${id}/status/`, { status })).data,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['seller-orders'] })
-      qc.invalidateQueries({ queryKey: ['seller-order-detail'] })
-      qc.invalidateQueries({ queryKey: ['seller-dashboard'] })
+      qc.invalidateQueries({ queryKey: ['seller-orders-stats'] })
     },
   })
 
   return (
     <>
       <div className="bg-white border border-[#E5E0D3] rounded-2xl p-4 flex flex-wrap gap-2">
-        {FILTERS.map(f => (
+        {STATUS_FILTERS.map(f => (
           <button
             key={f.value}
-            onClick={() => setFilter(f.value)}
+            onClick={() => setStatusFilter(f.value)}
             className={`text-xs px-3 py-1.5 rounded-lg border transition ${
-              filter === f.value
+              statusFilter === f.value
                 ? 'bg-[#1A3D2E] text-white border-[#1A3D2E] font-semibold'
                 : 'bg-white text-[#3C5547] border-[#E5E0D3] hover:border-[#C9A96E]'
             }`}
@@ -219,13 +295,9 @@ function OrdersTab({
       </div>
 
       <div className="bg-white border border-[#E5E0D3] rounded-2xl overflow-hidden">
-        {isLoading && (
-          <div className="p-10 text-center text-sm text-[#6B7F73]">Chargement...</div>
-        )}
+        {isLoading && <div className="p-10 text-center text-sm text-[#6B7F73]">Chargement...</div>}
         {!isLoading && orders.length === 0 && (
-          <div className="p-16 text-center text-sm text-[#6B7F73]">
-            {filter ? 'Aucune commande avec ce statut.' : 'Aucune commande pour le moment.'}
-          </div>
+          <div className="p-16 text-center text-sm text-[#6B7F73]">Aucune commande.</div>
         )}
         {!isLoading && orders.length > 0 && (
           <div className="overflow-x-auto">
@@ -235,42 +307,44 @@ function OrdersTab({
                   <th className="py-3 px-4 font-semibold">N°</th>
                   <th className="py-3 px-4 font-semibold">Client</th>
                   <th className="py-3 px-4 font-semibold">Date</th>
-                  <th className="py-3 px-4 font-semibold">Art.</th>
                   <th className="py-3 px-4 font-semibold">Total</th>
-                  <th className="py-3 px-4 font-semibold">Net vendeur</th>
+                  <th className="py-3 px-4 font-semibold">Net</th>
+                  <th className="py-3 px-4 font-semibold">Preuve</th>
                   <th className="py-3 px-4 font-semibold">Statut</th>
-                  <th className="py-3 px-4 font-semibold">Actions</th>
+                  <th className="py-3 px-4 font-semibold text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F0EDE4]">
                 {orders.map(o => {
-                  const next = NEXT_STATUS[o.status] || []
+                  const badge = PROOF_BADGE[o.proof_status || 'none'] || PROOF_BADGE.none
                   return (
                     <tr key={o.id} className="hover:bg-[#FAF9F5] transition-colors">
                       <td className="py-3.5 px-4 font-semibold text-[#1A3D2E] text-xs">{o.number}</td>
-                      <td className="py-3.5 px-4 text-xs text-[#3C5547]">{o.customer_email ?? '—'}</td>
+                      <td className="py-3.5 px-4 text-xs text-[#3C5547]">{o.customer_email ?? '--'}</td>
                       <td className="py-3.5 px-4 text-xs text-[#6B7F73]">{fmtDate(o.created_at)}</td>
-                      <td className="py-3.5 px-4 text-xs text-[#3C5547]">{o.items_count}</td>
                       <td className="py-3.5 px-4 font-semibold text-xs text-[#1A3D2E]">{fmtEUR(o.total)}</td>
                       <td className="py-3.5 px-4 font-semibold text-xs text-[#C9A96E]">{fmtEUR(o.seller_payout_total)}</td>
                       <td className="py-3.5 px-4">
-                        <StatusPill status={o.status} gender="f" />
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold border ${badge.cls}`}>
+                          {badge.label}
+                        </span>
                       </td>
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-2 flex-wrap">
+                      <td className="py-3.5 px-4"><StatusPill status={o.status} gender="f" /></td>
+                      <td className="py-3.5 px-4 text-right">
+                        <div className="flex items-center justify-end gap-2 flex-wrap">
                           <button
                             onClick={() => onDetail(o.id)}
-                            className="text-xs font-semibold text-[#1A3D2E] hover:text-[#C9A96E] transition"
+                            className="text-xs font-semibold text-[#1A3D2E] hover:text-[#C9A96E]"
                           >
-                            Voir →
+                            Voir
                           </button>
-                          {next.length > 0 && (
+                          {(NEXT_STATUS[o.status] || []).length > 0 && (
                             <select
                               value=""
-                              onChange={e => {
+                              onChange={(e) => {
                                 const val = e.target.value
                                 if (!val) return
-                                const label = next.find(n => n.value === val)?.label || val
+                                const label = NEXT_STATUS[o.status].find(n => n.value === val)?.label || val
                                 if (confirm(`Changer le statut de ${o.number} en "${label}" ?`)) {
                                   statusMut.mutate({ id: o.id, status: val })
                                 }
@@ -279,7 +353,7 @@ function OrdersTab({
                               className="text-[11px] border border-[#E5E0D3] rounded px-2 py-1 bg-white text-[#1A3D2E] hover:border-[#C9A96E] cursor-pointer disabled:opacity-50"
                             >
                               <option value="">Changer...</option>
-                              {next.map(ns => (
+                              {NEXT_STATUS[o.status].map(ns => (
                                 <option key={ns.value} value={ns.value}>{ns.label}</option>
                               ))}
                             </select>
@@ -307,7 +381,7 @@ function ProofsTab({ proofs, isLoading }: { proofs: PaymentProof[]; isLoading: b
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['seller-payment-proofs'] })
       qc.invalidateQueries({ queryKey: ['seller-orders'] })
-      qc.invalidateQueries({ queryKey: ['seller-dashboard'] })
+      qc.invalidateQueries({ queryKey: ['seller-orders-stats'] })
     },
   })
 
@@ -317,7 +391,7 @@ function ProofsTab({ proofs, isLoading }: { proofs: PaymentProof[]; isLoading: b
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['seller-payment-proofs'] })
       qc.invalidateQueries({ queryKey: ['seller-orders'] })
-      qc.invalidateQueries({ queryKey: ['seller-dashboard'] })
+      qc.invalidateQueries({ queryKey: ['seller-orders-stats'] })
     },
   })
 
@@ -343,19 +417,12 @@ function ProofsTab({ proofs, isLoading }: { proofs: PaymentProof[]; isLoading: b
   }
 
   if (isLoading) {
-    return (
-      <div className="bg-white border border-[#E5E0D3] rounded-2xl p-10 text-center text-sm text-[#6B7F73]">
-        Chargement...
-      </div>
-    )
+    return <div className="bg-white border border-[#E5E0D3] rounded-2xl p-10 text-center text-sm text-[#6B7F73]">Chargement...</div>
   }
-
   if (proofs.length === 0) {
     return (
       <div className="bg-white border border-[#E5E0D3] rounded-2xl p-16 text-center">
-        <p className="text-sm text-[#6B7F73]">
-          Aucune preuve de paiement reçue pour le moment.
-        </p>
+        <p className="text-sm text-[#6B7F73]">Aucune preuve de paiement recue.</p>
       </div>
     )
   }
@@ -365,43 +432,30 @@ function ProofsTab({ proofs, isLoading }: { proofs: PaymentProof[]; isLoading: b
       {proofs.map(p => {
         const isPending = p.status === 'en_attente'
         return (
-          <div
-            key={p.id}
-            className="relative bg-white border border-[#E5E0D3] rounded-2xl p-5 overflow-hidden"
-          >
-            <div
-              className={`absolute top-0 left-0 right-0 h-[2px] ${
-                p.status === 'accepte'
-                  ? 'bg-[#166534]'
-                  : p.status === 'refuse'
-                  ? 'bg-[#B5484A]'
-                  : 'bg-[#C9A96E]'
-              }`}
-            />
+          <div key={p.id} className="relative bg-white border border-[#E5E0D3] rounded-2xl p-5 overflow-hidden">
+            <div className={`absolute top-0 left-0 right-0 h-[2px] ${
+              p.status === 'accepte' ? 'bg-[#166534]'
+              : p.status === 'refuse' ? 'bg-[#B5484A]'
+              : 'bg-[#C9A96E]'
+            }`} />
 
             <div className="flex items-start justify-between gap-4 flex-wrap mb-3">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <strong className="text-sm text-[#1A3D2E]">
-                    Commande {p.order_number}
-                  </strong>
-                  <span
-                    className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${PROOF_STATUS_STYLE[p.status] || 'bg-[#FAF9F5] text-[#6B7F73] border-[#E5E0D3]'}`}
-                  >
-                    {p.status_display}
-                  </span>
+                  <strong className="text-sm text-[#1A3D2E]">Commande {p.order_number}</strong>
+                  <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${
+                    p.status === 'accepte' ? 'bg-green-50 text-green-800 border-green-300'
+                    : p.status === 'refuse' ? 'bg-red-50 text-red-800 border-red-300'
+                    : 'bg-amber-50 text-amber-800 border-amber-300'
+                  }`}>{p.status_display}</span>
                 </div>
                 <div className="text-xs text-[#6B7F73] mt-1">
-                  {p.customer_email || '—'} · {fmtDate(p.uploaded_at)}
+                  {p.customer_email || '--'} - {fmtDate(p.uploaded_at)}
                 </div>
               </div>
               <div className="text-right">
-                <div className="font-serif text-xl text-[#1A3D2E]">
-                  {fmtEUR(p.amount)}
-                </div>
-                <div className="text-[10px] uppercase tracking-wider text-[#6B7F73]">
-                  {p.method_name}
-                </div>
+                <div className="font-serif text-xl text-[#1A3D2E]">{fmtEUR(p.amount)}</div>
+                <div className="text-[10px] uppercase tracking-wider text-[#6B7F73]">{p.method_name}</div>
               </div>
             </div>
 
@@ -411,20 +465,13 @@ function ProofsTab({ proofs, isLoading }: { proofs: PaymentProof[]; isLoading: b
               </div>
             )}
 
-            {p.status === 'refuse' && p.rejection_reason && (
-              <div className="bg-red-50 border border-red-200 rounded-lg p-3 mb-3 text-xs text-red-800">
-                <span className="font-semibold">Motif de refus :</span> {p.rejection_reason}
-              </div>
-            )}
-
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <button
                 onClick={() => viewFile(p.id)}
-                className="text-xs font-semibold text-[#1A3D2E] hover:text-[#C9A96E] transition underline decoration-[#C9A96E] underline-offset-4"
+                className="text-xs font-semibold text-[#1A3D2E] hover:text-[#C9A96E] underline decoration-[#C9A96E] underline-offset-4"
               >
-                Voir le fichier →
+                Voir le fichier
               </button>
-
               {isPending && (
                 <div className="flex gap-2">
                   <button
@@ -436,22 +483,16 @@ function ProofsTab({ proofs, isLoading }: { proofs: PaymentProof[]; isLoading: b
                     disabled={acceptMut.isPending || refuseMut.isPending}
                     className="text-xs font-semibold px-4 py-2 rounded-lg bg-[#1A3D2E] text-white hover:bg-[#2A5741] disabled:opacity-50"
                   >
-                    ✓ Accepter
+                    Accepter
                   </button>
                   <button
                     onClick={() => handleRefuse(p)}
                     disabled={acceptMut.isPending || refuseMut.isPending}
                     className="text-xs font-semibold px-4 py-2 rounded-lg border border-[#B5484A] text-[#B5484A] hover:bg-red-50 disabled:opacity-50"
                   >
-                    ✕ Refuser
+                    Refuser
                   </button>
                 </div>
-              )}
-
-              {p.status === 'accepte' && p.verified_by_email && (
-                <span className="text-[11px] text-[#6B7F73]">
-                  Validée par {p.verified_by_email} · {fmtDate(p.verified_at)}
-                </span>
               )}
             </div>
           </div>
@@ -461,86 +502,64 @@ function ProofsTab({ proofs, isLoading }: { proofs: PaymentProof[]; isLoading: b
   )
 }
 
-function OrderDetailModal({ id, onClose }: { id: number; onClose: () => void }) {
+function OrderDetailModal({ id, onClose, proofs }: { id: number; onClose: () => void; proofs: PaymentProof[] }) {
   const { data, isLoading } = useQuery<SubOrderDetail>({
     queryKey: ['seller-order-detail', id],
     queryFn: async () => (await api.get(`/seller/orders/${id}/`)).data,
   })
 
+  const orderProofs = data ? proofs.filter(p => p.order_number === data.order_number) : []
+
   return (
     <div className="fixed inset-0 bg-black/40 z-[100] flex items-start justify-center overflow-y-auto p-4">
       <div className="bg-white rounded-3xl w-full max-w-3xl my-8 shadow-2xl border border-[#E5E0D3]">
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#E5E0D3]">
-          <div>
-            <h2 className="font-serif text-2xl text-[#1A3D2E]">
-              Commande {data?.number ?? '...'}
-            </h2>
-            {data?.order_number && (
-              <p className="text-xs text-[#6B7F73] mt-0.5">
-                Référence globale : {data.order_number}
-              </p>
-            )}
-          </div>
-          <button
-            onClick={onClose}
-            className="w-9 h-9 rounded-xl bg-[#FAF9F5] hover:bg-[#E5E0D3] text-[#3C5547] text-lg"
-          >
-            ✕
-          </button>
+          <h2 className="font-serif text-2xl text-[#1A3D2E]">Commande {data?.number ?? '...'}</h2>
+          <button onClick={onClose} className="w-9 h-9 rounded-xl bg-[#FAF9F5] hover:bg-[#E5E0D3] text-[#3C5547] text-lg">X</button>
         </div>
-
-        {isLoading && (
-          <div className="p-10 text-center text-sm text-[#6B7F73]">Chargement...</div>
-        )}
-
+        {isLoading && <div className="p-10 text-center text-sm text-[#6B7F73]">Chargement...</div>}
         {data && (
           <div className="p-6 space-y-6">
-            <div className="flex items-center justify-between flex-wrap gap-4">
-              <div>
-                <span className="text-xs text-[#6B7F73]">Client</span>
-                <div className="font-semibold text-sm text-[#1A3D2E]">
-                  {data.customer_email ?? '—'}
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#1A3D2E] mb-3">Preuve de paiement</h3>
+              {orderProofs.length === 0 ? (
+                <div className="bg-[#FAF9F5] border border-[#E5E0D3] rounded-xl p-4 text-xs text-[#6B7F73]">
+                  Aucune preuve envoyee.
                 </div>
-              </div>
-              <div>
-                <span className="text-xs text-[#6B7F73]">Date</span>
-                <div className="text-sm text-[#1A3D2E]">{fmtDate(data.created_at)}</div>
-              </div>
-              <div>
-                <span className="text-xs text-[#6B7F73]">Statut</span>
-                <div className="mt-1">
-                  <StatusPill status={data.status} gender="f" />
+              ) : (
+                <div className="space-y-2">
+                  {orderProofs.map(p => (
+                    <div key={p.id} className="flex items-center justify-between gap-3 bg-[#FAF9F5] border border-[#E5E0D3] rounded-xl p-3">
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-[#1A3D2E]">{p.method_name} - {fmtEUR(p.amount)}</div>
+                        <div className="text-[10px] text-[#6B7F73] mt-0.5">{p.status_display} - {fmtDate(p.uploaded_at)}</div>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              </div>
+              )}
             </div>
 
             <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-[#1A3D2E] mb-3">
-                Articles ({data.items.length})
-              </h3>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#1A3D2E] mb-3">Articles ({data.items.length})</h3>
               <div className="space-y-3">
                 {data.items.map(it => (
                   <div key={it.id} className="bg-[#FAF9F5] border border-[#E5E0D3] rounded-2xl p-4">
-                    <div className="flex items-start justify-between gap-3 mb-2">
-                      <div className="min-w-0">
+                    <div className="flex items-start gap-3 mb-2">
+                      {it.product_image ? (
+                        <img src={it.product_image} alt={it.product_name} className="w-16 h-20 object-cover rounded-lg border border-[#E5E0D3] bg-white shrink-0" />
+                      ) : (
+                        <div className="w-16 h-20 rounded-lg bg-[#E5E0D3] shrink-0 grid place-items-center text-[#6B7F73] text-[10px]">N/A</div>
+                      )}
+                      <div className="flex-1 min-w-0">
                         <strong className="block text-sm text-[#1A3D2E]">{it.product_name}</strong>
-                        <small className="text-xs text-[#6B7F73]">
-                          {it.variant_label || 'Sans variante'} · Qté {it.quantity}
-                        </small>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <div className="font-semibold text-sm text-[#1A3D2E]">{fmtEUR(it.line_total)}</div>
-                        <small className="text-[10px] text-[#6B7F73]">
-                          {it.quantity} × {fmtEUR(it.unit_price)}
-                        </small>
+                        <small className="text-xs text-[#6B7F73]">{it.variant_label || 'Sans variante'} - Qte {it.quantity}</small>
+                        <div className="text-xs font-semibold text-[#1A3D2E] mt-1">{fmtEUR(it.line_total)}</div>
                       </div>
                     </div>
-
                     {it.measurements_text && (
                       <div className="mt-3 bg-white border border-[#E5E0D3] rounded-xl p-3">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-[#1A3D2E] mb-1">
-                          Mesures pour confection
-                        </div>
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-[#1A3D2E] mb-1">Mesures</div>
                         <div className="text-xs text-[#3C5547]">{it.measurements_text}</div>
                       </div>
                     )}
@@ -549,36 +568,13 @@ function OrderDetailModal({ id, onClose }: { id: number; onClose: () => void }) 
               </div>
             </div>
 
-            {data.shipping_address && Object.keys(data.shipping_address).length > 0 && (
-              <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-[#1A3D2E] mb-2">
-                  Adresse de livraison
-                </h3>
-                <div className="bg-[#FAF9F5] border border-[#E5E0D3] rounded-2xl p-4 text-sm text-[#3C5547] space-y-0.5">
-                  <div className="font-semibold text-[#1A3D2E]">{data.shipping_address.full_name}</div>
-                  <div>{data.shipping_address.line1}</div>
-                  {data.shipping_address.line2 && <div>{data.shipping_address.line2}</div>}
-                  <div>
-                    {data.shipping_address.postal_code} {data.shipping_address.city}
-                  </div>
-                  <div>{data.shipping_address.country}</div>
-                  {data.shipping_address.phone && (
-                    <div className="text-xs text-[#6B7F73] pt-1">☎ {data.shipping_address.phone}</div>
-                  )}
-                </div>
-              </div>
-            )}
-
             <div className="bg-[#FAF9F5] border border-[#E5E0D3] rounded-2xl p-4 space-y-2 text-sm">
               <Row label="Sous-total" value={fmtEUR(data.subtotal)} />
-              {Number(data.discount_total) > 0 && (
-                <Row label="Remise" value={`- ${fmtEUR(data.discount_total)}`} muted />
-              )}
               <Row label="Livraison" value={fmtEUR(data.shipping_cost)} />
               <div className="border-t border-[#E5E0D3] my-2" />
               <Row label="Total client" value={fmtEUR(data.total)} bold />
-              <Row label="Commission plateforme" value={`- ${fmtEUR(data.commission_total)}`} muted />
-              <Row label="Votre net vendeur" value={fmtEUR(data.seller_payout_total)} accent />
+              <Row label="Commission" value={`- ${fmtEUR(data.commission_total)}`} muted />
+              <Row label="Votre net" value={fmtEUR(data.seller_payout_total)} accent />
             </div>
           </div>
         )}
@@ -587,35 +583,11 @@ function OrderDetailModal({ id, onClose }: { id: number; onClose: () => void }) 
   )
 }
 
-function Row({
-  label,
-  value,
-  bold,
-  muted,
-  accent,
-}: {
-  label: string
-  value: string
-  bold?: boolean
-  muted?: boolean
-  accent?: boolean
-}) {
+function Row({ label, value, bold, muted, accent }: { label: string; value: string; bold?: boolean; muted?: boolean; accent?: boolean }) {
   return (
     <div className="flex items-center justify-between">
-      <span className={`${muted ? 'text-[#6B7F73]' : 'text-[#3C5547]'} ${bold ? 'font-semibold' : ''}`}>
-        {label}
-      </span>
-      <span
-        className={`${
-          accent
-            ? 'text-[#C9A96E] font-bold'
-            : bold
-            ? 'font-semibold text-[#1A3D2E]'
-            : 'text-[#3C5547]'
-        } ${muted ? 'text-[#6B7F73]' : ''}`}
-      >
-        {value}
-      </span>
+      <span className={`${muted ? 'text-[#6B7F73]' : 'text-[#3C5547]'} ${bold ? 'font-semibold' : ''}`}>{label}</span>
+      <span className={`${accent ? 'text-[#C9A96E] font-bold' : bold ? 'font-semibold text-[#1A3D2E]' : 'text-[#3C5547]'} ${muted ? 'text-[#6B7F73]' : ''}`}>{value}</span>
     </div>
   )
 }
