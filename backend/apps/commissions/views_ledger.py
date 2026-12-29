@@ -656,3 +656,84 @@ class AdminCommissionLedgerOverviewView(APIView):
         from apps.sellers.models import SellerProfile
         sellers = [summary(sp, ledger_rows(sp)) for sp in SellerProfile.objects.all().order_by("commercial_name")]
         return Response({"sellers": sellers})
+
+
+class SellerCommissionOverdueView(APIView):
+    """GET /api/seller/commissions/overdue/
+
+    Retourne :
+    - overdue_days : jours passes avec commissions non envoyees
+    - total_due : montant total des commissions en retard
+    - max_days_late : nombre max de jours de retard
+    - admin_messages : rappels envoyes par l'admin
+    - suspension_threshold_days : seuil pour avertissement
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from collections import defaultdict
+        seller = seller_for_user(request.user)
+        if not seller:
+            return Response({"detail": "Profil vendeur introuvable."}, status=403)
+
+        from apps.orders.models import OrderItem
+        today = timezone.now().date()
+
+        items = list(
+            OrderItem.objects
+            .filter(suborder__seller=seller, commission_claim__isnull=True)
+            .select_related("suborder__order")
+        )
+
+        by_date = defaultdict(list)
+        for it in items:
+            if not it.suborder_id:
+                continue
+            order = it.suborder.order
+            date = order.created_at.date()
+            if date < today:
+                by_date[date].append(it)
+
+        rate = rate_for(seller)
+
+        overdue_days = []
+        for date, day_items in sorted(by_date.items()):
+            days_late = (today - date).days
+            subtotal = Decimal("0")
+            for it in day_items:
+                line_total = D(getattr(it, "line_total", 0) or 0)
+                if not line_total:
+                    line_total = D(getattr(it, "unit_price", 0) or 0) * Decimal(int(getattr(it, "quantity", 1) or 1))
+                subtotal += line_total
+            commission_total = (subtotal * rate / Decimal("100"))
+            overdue_days.append({
+                "date": date.isoformat(),
+                "days_late": days_late,
+                "items_count": len(day_items),
+                "amount_due": float(r2(commission_total)),
+            })
+
+        admin_messages = []
+        try:
+            from apps.notifications.models import Notification
+            notifs = list(
+                Notification.objects
+                .filter(user=request.user, kind="admin_message")
+                .order_by("-created_at")[:5]
+            )
+            for n in notifs:
+                admin_messages.append({
+                    "title": getattr(n, "title", ""),
+                    "message": getattr(n, "message", ""),
+                    "created_at": n.created_at.isoformat() if getattr(n, "created_at", None) else None,
+                })
+        except Exception:
+            pass
+
+        return Response({
+            "overdue_days": overdue_days,
+            "total_due": float(r2(sum((D(d["amount_due"]) for d in overdue_days), Decimal("0")))),
+            "max_days_late": max((d["days_late"] for d in overdue_days), default=0),
+            "admin_messages": admin_messages,
+            "suspension_threshold_days": 5,
+        })

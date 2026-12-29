@@ -45,6 +45,26 @@ type Statement = {
   file_url: string | null
 }
 
+type OverdueDay = {
+  date: string
+  days_late: number
+  items_count: number
+  amount_due: number
+}
+
+type AdminMessage = {
+  title: string
+  message: string
+  created_at: string | null
+}
+
+type OverdueData = {
+  overdue_days: OverdueDay[]
+  total_due: number
+  max_days_late: number
+  admin_messages: AdminMessage[]
+  suspension_threshold_days: number
+}
 const fmtFDJ = (v: number | string | null | undefined) =>
   `${Math.round(Number(v ?? 0)).toLocaleString('fr-FR')} FDJ`
 
@@ -68,6 +88,43 @@ function localTodayStr() {
   return `${y}-${m}-${day}`
 }
 
+function OverdueBanner({ data }: { data: OverdueData | undefined }) {
+  if (!data || data.overdue_days.length === 0) return null
+  const isCritical = data.max_days_late >= data.suspension_threshold_days
+  return (
+    <div className={`rounded-2xl border p-4 mb-4 ${isCritical ? 'bg-red-50 border-red-300' : 'bg-amber-50 border-amber-300'}`}>
+      <div className="flex items-start gap-3">
+        <div className="text-2xl">{isCritical ? '🚨' : '⚠️'}</div>
+        <div className="flex-1">
+          <div className={`font-semibold text-sm ${isCritical ? 'text-red-800' : 'text-amber-800'}`}>
+            {isCritical ? `Retard critique : ${data.max_days_late} jours` : `Retard : ${data.max_days_late} jour${data.max_days_late > 1 ? 's' : ''}`}
+          </div>
+          <div className={`text-xs mt-1 ${isCritical ? 'text-red-700' : 'text-amber-700'}`}>
+            Vous avez {data.overdue_days.length} jour{data.overdue_days.length > 1 ? 's' : ''} de commissions non envoyees (total : {fmtFDJ(data.total_due)}).
+            Envoyez-les au plus vite.
+          </div>
+          {data.admin_messages.length > 0 && (
+            <div className={`mt-3 pt-3 border-t ${isCritical ? 'border-red-200' : 'border-amber-200'}`}>
+              <div className="text-[10px] uppercase font-bold tracking-wider mb-1.5 opacity-70">
+                Messages de l'administration
+              </div>
+              {data.admin_messages.map((m, i) => (
+                <div key={i} className="text-xs italic mt-1">
+                  "{m.message}"
+                </div>
+              ))}
+            </div>
+          )}
+          {isCritical && (
+            <div className="text-xs font-semibold mt-2 text-red-700">
+              ⚠️ Votre boutique sera suspendue si vous ne regularisez pas sous 48h.
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
 export function SellerCommissions() {
   const qc = useQueryClient()
   const [selectedDate, setSelectedDate] = useState<string>(localTodayStr())
@@ -76,6 +133,12 @@ export function SellerCommissions() {
   const [proofFile, setProofFile] = useState<File | null>(null)
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null)
   const fileRef = useRef<HTMLInputElement | null>(null)
+
+  const { data: overdueData } = useQuery<OverdueData>({
+    queryKey: ['seller-commissions-overdue'],
+    queryFn: async () => (await api.get('/seller/commissions/overdue/')).data,
+    refetchInterval: 60_000,
+  })
 
   const showToast = (type: 'ok' | 'err', msg: string) => {
     setToast({ type, msg })
@@ -169,7 +232,9 @@ export function SellerCommissions() {
     <div className="p-4 sm:p-6 max-w-[1250px] mx-auto">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6">
         <div>
-          <div className="text-[10px] font-bold tracking-[.22em] uppercase text-[#B08D57] mb-2">Espace vendeur</div>
+                {/* Bannière retard commissions */}
+      <OverdueBanner data={overdueData} />
+<div className="text-[10px] font-bold tracking-[.22em] uppercase text-[#B08D57] mb-2">Espace vendeur</div>
           <h1 className="text-[26px] sm:text-[30px] font-semibold text-[#1B2B22]">Mes commissions — Récapitulatif quotidien</h1>
           <p className="text-[13px] text-[#6F6A61] mt-1">
             Sélectionnez les produits vendus de la journée, vérifiez le total et la commission, puis envoyez à l’administration.

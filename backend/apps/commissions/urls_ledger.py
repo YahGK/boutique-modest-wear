@@ -9,5 +9,6 @@ urlpatterns = [
     path("api/admin/commissions/proofs/<int:pk>/refuse/", v.AdminCommissionProofRefuseView.as_view()),
     path("api/admin/commissions/proofs/<int:pk>/file/", v.AdminCommissionProofFileView.as_view()),
     path("api/seller/commissions/ledger/", v.SellerCommissionLedgerView.as_view()),
+    path("api/seller/commissions/overdue/", v.SellerCommissionOverdueView.as_view()),
     path("api/seller/commissions/proofs/", v.SellerCommissionProofCreateView.as_view()),
 ]
