@@ -1,4 +1,4 @@
-﻿import { useState, useMemo } from 'react'
+import { useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient, useQuery } from '@tanstack/react-query'
 import api from '../../lib/api'
@@ -430,6 +430,16 @@ export function AdminStores() {
                     </td>
                     <td className="p-3">
                       <div className="flex justify-end gap-1">
+                        <Link
+                          to={`/admin/boutiques/${s.slug}`}
+                          className="inline-flex items-center justify-center w-8 h-8 border border-line text-muted hover:border-[#C9A96E] hover:text-[#C9A96E] hover:bg-[#FEFCF7] transition-colors"
+                          title="Voir le detail (KPIs, commandes, preuves)"
+                        >
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+                            <path d="M3 3v18h18" />
+                            <path d="M7 15l4-4 4 4 5-6" />
+                          </svg>
+                        </Link>
                         <button
                           type="button"
                           onClick={() => setViewTarget(s)}
