@@ -6,6 +6,7 @@ import { FALLBACK_IMAGE_BY_THEME } from '../../lib/themeData'
 import api from '../../lib/api'
 import { useAuthStore } from '../../stores/authStore'
 import { useCart } from '../../hooks/useCart'
+import { useWishlist, useAddToWishlist, useRemoveFromWishlist } from '../../hooks/useWishlist'
 
 interface Props {
   product: Product
@@ -22,17 +23,19 @@ interface Variant {
 export function ProductCard({ product }: Props) {
   const image = product.main_image || FALLBACK_IMAGE_BY_THEME[product.theme as ThemeKey] || ''
   const hasPromo = product.promo_price !== null
-  const tag = product.is_featured ? 'Sélection' : hasPromo ? 'Promo' : null
-  const tagClass = product.is_featured
-    ? 'bg-accent text-ink'
-    : hasPromo
-    ? 'bg-[#b91c1c] text-white'
-    : 'bg-ink text-paper'
+  const baseNum = parseFloat(product.base_price || '0')
+  const promoNum = product.promo_price ? parseFloat(product.promo_price) : 0
+  const discount = hasPromo && baseNum > 0 ? Math.round((1 - promoNum / baseNum) * 100) : 0
 
   const navigate = useNavigate()
   const qc = useQueryClient()
   const user = useAuthStore((s) => s.user)
   const { data: cart } = useCart()
+  const { data: wishlist = [] } = useWishlist(!!user)
+  const addWishlist = useAddToWishlist()
+  const removeWishlist = useRemoveFromWishlist()
+
+  const inWishlist = Array.isArray(wishlist) && wishlist.some((w) => w.product.slug === product.slug)
 
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
@@ -48,10 +51,10 @@ export function ProductCard({ product }: Props) {
 
   const invalidateCart = () => {
     qc.invalidateQueries({
-      predicate: (query) =>
-        Array.isArray(query.queryKey) &&
-        typeof query.queryKey[0] === 'string' &&
-        query.queryKey[0].toLowerCase().startsWith('cart'),
+      predicate: (q) =>
+        Array.isArray(q.queryKey) &&
+        typeof q.queryKey[0] === 'string' &&
+        q.queryKey[0].toLowerCase().startsWith('cart'),
     })
   }
 
@@ -67,7 +70,7 @@ export function ProductCard({ product }: Props) {
 
   const addOne = async () => {
     const v = await resolveFirstVariant()
-    if (!v) throw new Error('Produit indisponible pour le moment.')
+    if (!v) throw new Error('Produit indisponible.')
     await api.post('/cart/items/', {
       product_slug: v.slug,
       variant_id: v.variantId,
@@ -78,16 +81,19 @@ export function ProductCard({ product }: Props) {
   }
 
   const toggleAdd = async () => {
-    if (!user) { navigate('/login'); return }
+    if (!user) {
+      navigate('/login')
+      return
+    }
     setBusy(true)
     try {
       if (inCart && inCartItem) {
         await api.delete(`/cart/items/${inCartItem.id}/`)
         invalidateCart()
-        showToast('Produit retiré du panier.')
+        showToast('Retiré du panier.')
       } else {
         await addOne()
-        showToast('Produit ajouté au panier.')
+        showToast('Ajouté au panier.')
       }
     } catch (e: any) {
       const d = e?.response?.data
@@ -95,111 +101,89 @@ export function ProductCard({ product }: Props) {
       if (typeof d === 'string') msg = d
       else if (d?.detail) msg = d.detail
       else if (e?.message) msg = e.message
-      else if (d && typeof d === 'object') {
-        const first = Object.values(d)[0]
-        if (Array.isArray(first)) msg = String(first[0])
-      }
       showToast(msg)
     } finally {
       setBusy(false)
     }
   }
 
-  const buyNow = async () => {
-    if (!user) { navigate('/login'); return }
-    setBusy(true)
-    try {
-      if (!inCart) {
-        await addOne()
-      }
-      navigate('/checkout')
-    } catch (e: any) {
-      const d = e?.response?.data
-      let msg = 'Erreur.'
-      if (typeof d === 'string') msg = d
-      else if (d?.detail) msg = d.detail
-      else if (e?.message) msg = e.message
-      showToast(msg)
-    } finally {
-      setBusy(false)
+  const toggleWishlist = (e: React.MouseEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (!user) {
+      navigate('/login')
+      return
     }
+    if (inWishlist) removeWishlist.mutate(product.slug)
+    else addWishlist.mutate(product.slug)
   }
 
   return (
-    <article className="product-card group">
-      <div className="product-media">
-        <Link to={`/produit/${product.slug}`}>
-          <img src={image} alt={product.name} loading="lazy" />
-        {product.seller_name && (
-          <div className="mt-1 flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-            {product.seller_logo && (
-              <img src={product.seller_logo} alt={product.seller_name} className="w-4 h-4 rounded-full object-cover border border-line" />
-            )}
-            {product.seller_slug ? (
-              <button
-                type="button"
-                onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigate(`/boutiques/${product.seller_slug}`) }}
-                className="text-[10px] text-muted hover:text-accent underline-offset-2 hover:underline truncate"
-              >
-                {product.seller_name}
-              </button>
-            ) : (
-              <span className="text-[10px] text-muted truncate">{product.seller_name}</span>
-            )}
-          </div>
-        )}
-        </Link>
-        {tag && (
-          <span className={`absolute top-3 left-3 px-2.5 py-1 text-[9px] font-bold tracking-[.15em] uppercase ${tagClass}`}>
-            {tag}
+    <article className="group bg-white rounded-2xl overflow-hidden border border-[#E5D5E5] hover:shadow-lg hover:border-[#6B2D7B]/40 transition-all flex flex-col">
+      <Link to={`/produit/${product.slug}`} className="relative block aspect-[4/5] overflow-hidden bg-[#F5F0FA]">
+        <img
+          src={image}
+          alt={product.name}
+          loading="lazy"
+          className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-500"
+        />
+        {discount > 0 && (
+          <span className="absolute top-2.5 left-2.5 bg-[#FF3B5C] text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow">
+            -{discount}%
           </span>
         )}
-        <Link
-          to={`/produit/${product.slug}`}
-          className="absolute left-3 right-3 bottom-3 py-3 bg-paper text-ink text-[10px] font-bold tracking-[.16em] uppercase text-center opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all"
+        <button
+          type="button"
+          onClick={toggleWishlist}
+          className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-white shadow grid place-items-center hover:scale-110 transition"
+          aria-label={inWishlist ? 'Retirer des favoris' : 'Ajouter aux favoris'}
         >
-          Voir le produit
-        </Link>
-      </div>
-      <div className="product-info">
-        <div className="text-[10px] tracking-[.14em] uppercase text-muted">
-          {product.categories?.[0]?.name || product.theme_display} · {product.genre}
-        </div>
-        <h3 className="mt-1 font-display text-[20px] font-medium leading-[1.2]">
-          <Link to={`/produit/${product.slug}`} className="hover:text-accent-dark transition-colors">
+          <span className={`text-[16px] leading-none ${inWishlist ? 'text-[#FF3B5C]' : 'text-[#6B2D7B]'}`}>
+            {inWishlist ? '♥' : '♡'}
+          </span>
+        </button>
+      </Link>
+      <div className="p-3 sm:p-4 flex flex-col flex-1">
+        {product.rating_avg && product.rating_count > 0 && (
+          <div className="flex items-center gap-1 text-[11px] mb-1.5">
+            <span className="text-[#FFB800]">★</span>
+            <span className="font-semibold text-[#1A0F1F]">{Number(product.rating_avg).toFixed(1)}</span>
+            <span className="text-[#7A6B7D]">({product.rating_count})</span>
+          </div>
+        )}
+        <Link to={`/produit/${product.slug}`} className="block">
+          <h3 className="font-display text-[15px] sm:text-[17px] font-medium text-[#1A0F1F] leading-tight line-clamp-2 min-h-[42px]">
             {product.name}
-          </Link>
-        </h3>
-        <div className="flex items-baseline gap-2 mt-1.5">
-          <span className="text-[14px] font-bold text-ink">{product.effective_price} FDJ</span>
+          </h3>
+        </Link>
+        <div className="flex items-baseline gap-2 mt-1.5 flex-wrap">
+          <span className="text-[15px] sm:text-[16px] font-bold text-[#6B2D7B]">
+            {product.effective_price} FDJ
+          </span>
           {hasPromo && (
-            <span className="text-[12px] text-muted line-through">{product.base_price} FDJ</span>
+            <span className="text-[11px] sm:text-[12px] text-[#7A6B7D] line-through">
+              {product.base_price} FDJ
+            </span>
           )}
         </div>
-
-        <div className="flex gap-2 mt-3">
-          <button
-            type="button"
-            onClick={toggleAdd}
-            disabled={busy}
-            className={`flex-1 border text-[10px] font-bold tracking-[.14em] uppercase py-2.5 transition-colors disabled:opacity-40 ${
-              inCart
-                ? 'border-ink bg-ink text-paper hover:bg-red-600 hover:border-red-600'
-                : 'border-ink text-ink hover:bg-ink hover:text-paper'
-            }`}
-          >
-            {busy ? '...' : inCart ? 'Retirer' : 'Ajouter au panier'}
-          </button>
-          <button
-            type="button"
-            onClick={buyNow}
-            disabled={busy}
-            className="flex-1 bg-ink text-paper text-[10px] font-bold tracking-[.14em] uppercase py-2.5 hover:bg-accent hover:text-ink transition-colors disabled:opacity-40"
-          >
-            Acheter
-          </button>
-        </div>
-        {toast && <div className="mt-2 text-[11px] text-accent-dark">{toast}</div>}
+        <button
+          type="button"
+          onClick={toggleAdd}
+          disabled={busy}
+          className={`w-full mt-3 py-2.5 rounded-xl text-[11px] sm:text-[12px] font-semibold flex items-center justify-center gap-2 transition-colors disabled:opacity-50 ${
+            inCart
+              ? 'bg-[#1A0F1F] text-white hover:bg-[#FF3B5C]'
+              : 'bg-[#6B2D7B] text-white hover:bg-[#4A1F58]'
+          }`}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="w-4 h-4">
+            <path d="M3 4h2l2.2 11.1a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 1.9-1.5L22 8H6" />
+            <circle cx="10" cy="20" r="1" />
+            <circle cx="18" cy="20" r="1" />
+          </svg>
+          {busy ? '...' : inCart ? 'Retirer' : 'Ajouter au panier'}
+        </button>
+        {toast && <div className="mt-2 text-[11px] text-[#6B2D7B] font-medium">{toast}</div>}
       </div>
     </article>
   )

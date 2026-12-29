@@ -12,11 +12,16 @@
   --paper-warm: #f8f8f8;
   --line: #e5e5e5;
   --line-dark: #d0d0d0;
-  --accent: red;
-  --accent-dark: blue;
-  --accent-light: #f0e2ba;
-  --accent-soft: #f5ebd4;
+  --accent: #6B2D7B;
+  --accent-dark: #4A1F58;
+  --accent-light: #E8DBF0;
+  --accent-soft: #F5F0FA;
   --accent-ink: #0a0a0a;
+  --brand: #6B2D7B;
+  --brand-dark: #4A1F58;
+  --brand-soft: #F5F0FA;
+  --gold-cta: #FFB800;
+  --star: #FFB800;
   --display: "Cormorant Garamond", Georgia, "Times New Roman", serif;
   --sans: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
@@ -35,6 +40,11 @@
   --color-accent-light: var(--accent-light);
   --color-accent-soft: var(--accent-soft);
   --color-accent-ink: var(--accent-ink);
+  --color-brand: var(--brand);
+  --color-brand-dark: var(--brand-dark);
+  --color-brand-soft: var(--brand-soft);
+  --color-gold-cta: var(--gold-cta);
+  --color-star: var(--star);
   --font-display: var(--display);
   --font-sans: var(--sans);
 }

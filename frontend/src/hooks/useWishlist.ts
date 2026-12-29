@@ -23,10 +23,11 @@ export interface WishlistItem {
   added_at: string
 }
 
-export function useWishlist() {
+export function useWishlist(enabled = true) {
   return useQuery<WishlistItem[]>({
     queryKey: ['wishlist'],
     queryFn: async () => (await api.get('/wishlist/')).data,
+    enabled,
   })
 }
 
