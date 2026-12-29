@@ -4,6 +4,8 @@ import type { Product } from '../lib/types'
 
 export interface ShopFilters {
   genre?: string
+  theme?: string
+  is_platform?: string
   category?: string
   occasion?: string
   sleeve?: string

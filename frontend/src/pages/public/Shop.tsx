@@ -1,42 +1,59 @@
-import { useQuery } from '@tanstack/react-query'
-import api from '../../lib/api'
+import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ProductCard } from '../../components/product/ProductCard'
 import { useShopProducts, type ShopFilters } from '../../hooks/useShopProducts'
 import type { ThemeKey } from '../../lib/types'
 
-const GENRES = [
-  { value: '', label: 'Tous' },
-  { value: 'femme', label: 'Femme' },
-  { value: 'homme', label: 'Homme' },
-  { value: 'enfant', label: 'Enfant' },
+const CATEGORIES: Array<{ value: string; label: string; param: 'genre' | 'theme' }> = [
+  { value: 'femme', label: 'Femme', param: 'genre' },
+  { value: 'homme', label: 'Homme', param: 'genre' },
+  { value: 'enfant', label: 'Enfant', param: 'genre' },
+  { value: 'accessoire', label: 'Accessoires', param: 'theme' },
+  { value: 'cosmetique_naturel', label: 'Beauté', param: 'theme' },
+]
+
+const OWNERS = [
+  { value: 'vendeur', label: 'Vendeur' },
+  { value: 'administrateur', label: 'Administrateur' },
 ]
 
 const ORDERINGS = [
-  { value: '', label: 'Pertinence' },
+  { value: '', label: 'Plus populaires' },
   { value: '-created_at', label: 'Nouveautés' },
   { value: 'effective_price', label: 'Prix croissant' },
   { value: '-effective_price', label: 'Prix décroissant' },
 ]
 
-export function Shop() {
-  const { data: storesData } = useQuery({
-    queryKey: ['public-stores-filter'],
-    queryFn: async () => (await api.get('/stores/')).data,
-    staleTime: 5 * 60 * 1000,
-  })
-  const storesList: Array<{ slug: string; name: string }> = storesData?.results || []
+const MAX_PRICE = 50000
 
+export function Shop() {
   const [searchParams, setSearchParams] = useSearchParams()
+
+  const [localGenre, setLocalGenre] = useState('')
+  const [localTheme, setLocalTheme] = useState('')
+  const [localOwner, setLocalOwner] = useState('')
+  const [localPriceMin, setLocalPriceMin] = useState(0)
+  const [localPriceMax, setLocalPriceMax] = useState(MAX_PRICE)
+
+  useEffect(() => {
+    setLocalGenre(searchParams.get('genre') || '')
+    setLocalTheme(searchParams.get('theme') || '')
+    setLocalOwner(searchParams.get('is_platform') || '')
+    setLocalPriceMin(Number(searchParams.get('price_min') || 0))
+    setLocalPriceMax(Number(searchParams.get('price_max') || MAX_PRICE))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const filters: ShopFilters = {
     genre: searchParams.get('genre') || undefined,
+    theme: searchParams.get('theme') || undefined,
     category: searchParams.get('category') || undefined,
-    search: searchParams.get('search') || undefined,
+    seller: searchParams.get('seller') || undefined,
+    is_platform: searchParams.get('is_platform') || undefined,
     ordering: searchParams.get('ordering') || undefined,
     price_min: searchParams.get('price_min') || undefined,
     price_max: searchParams.get('price_max') || undefined,
-    seller: searchParams.get('seller') || undefined,
+    search: searchParams.get('search') || undefined,
     page: searchParams.get('page') ? Number(searchParams.get('page')) : 1,
   }
 
@@ -44,102 +61,205 @@ export function Shop() {
   const products = data?.results ?? []
   const total = data?.count ?? 0
 
-  const setFilter = (key: string, value: string) => {
-    const newParams = new URLSearchParams(searchParams)
-    if (value) newParams.set(key, value)
-    else newParams.delete(key)
-    newParams.delete('page')
-    setSearchParams(newParams)
+  const applyFilters = () => {
+    const p = new URLSearchParams(searchParams)
+    if (localGenre) p.set('genre', localGenre)
+    else p.delete('genre')
+    if (localTheme) p.set('theme', localTheme)
+    else p.delete('theme')
+    if (localOwner === 'administrateur') p.set('is_platform', 'true')
+    else if (localOwner === 'vendeur') p.set('is_platform', 'false')
+    else p.delete('is_platform')
+    if (localPriceMin > 0) p.set('price_min', String(localPriceMin))
+    else p.delete('price_min')
+    if (localPriceMax < MAX_PRICE) p.set('price_max', String(localPriceMax))
+    else p.delete('price_max')
+    p.delete('page')
+    setSearchParams(p)
+  }
+
+  const resetFilters = () => {
+    const p = new URLSearchParams()
+    const s = searchParams.get('search')
+    if (s) p.set('search', s)
+    setSearchParams(p)
+    setLocalGenre('')
+    setLocalTheme('')
+    setLocalOwner('')
+    setLocalPriceMin(0)
+    setLocalPriceMax(MAX_PRICE)
+  }
+
+  const setOrdering = (value: string) => {
+    const p = new URLSearchParams(searchParams)
+    if (value) p.set('ordering', value)
+    else p.delete('ordering')
+    p.delete('page')
+    setSearchParams(p)
   }
 
   return (
-    <main className="shell py-10">
-      <div className="mb-8">
-        <div className="text-[10px] font-bold tracking-[.22em] uppercase text-accent-dark mb-3">
-          — La boutique
+    <main>
+      {/* HERO violet */}
+      <section className="bg-gradient-to-r from-[#6B2D7B] via-[#8B3F9E] to-[#6B2D7B] py-12 lg:py-16">
+        <div className="shell">
+          <h1 className="font-display text-white text-[36px] lg:text-[52px] font-medium mb-2 leading-tight">
+            Tous nos produits
+          </h1>
+          <p className="text-white/85 text-[14px] lg:text-[15px]">
+            Découvrez notre large sélection de vêtements
+          </p>
         </div>
-        <h1 className="font-display font-normal text-[clamp(34px,4.5vw,56px)] leading-[1.05] tracking-[-.02em]">
-          Toutes nos <em className="italic text-accent">pièces.</em>
-        </h1>
-      </div>
+      </section>
 
-      <div className="grid lg:grid-cols-[240px_1fr] gap-8">
-        <aside className="space-y-6">
-          <div>
-            <div className="text-[10px] font-bold tracking-[.2em] uppercase text-accent-dark mb-3">
-              Genre
-            </div>
-            <div className="space-y-1.5">
-              {GENRES.map((g) => (
-                <button
-                  key={g.value}
-                  onClick={() => setFilter('genre', g.value)}
-                  className={`block w-full text-left py-1.5 text-[13px] transition-colors ${
-                    (filters.genre || '') === g.value
-                      ? 'text-accent-dark font-semibold'
-                      : 'text-muted hover:text-ink'
-                  }`}
-                >
-                  {g.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <div className="text-[10px] font-bold tracking-[.2em] uppercase text-accent-dark mb-3">
-              Trier par
-            </div>
-            
-      <div className="mb-4">
-        <label className="block text-[10px] font-bold uppercase tracking-[.14em] text-muted mb-1.5">Vendeur / Boutique</label>
-        <select
-          value={filters.seller || ''}
-          onChange={(e) => setFilter('seller', e.target.value)}
-          className="h-11 px-3 border border-line bg-surface text-[13px] outline-none focus:border-accent min-w-[220px]"
-        >
-          <option value="">Tous les vendeurs</option>
-          {storesList.map((s) => (
-            <option key={s.slug} value={s.slug}>{s.name}</option>
-          ))}
-        </select>
-      </div>
-<select
-              value={filters.ordering || ''}
-              onChange={(e) => setFilter('ordering', e.target.value)}
-              className="w-full border border-line bg-surface px-3 py-2 text-[12px] text-ink outline-none focus:border-accent"
-            >
-              {ORDERINGS.map((o) => (
-                <option key={o.value} value={o.value}>{o.label}</option>
-              ))}
-            </select>
-          </div>
-        </aside>
-
-        <div>
-          {isLoading ? (
-            <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 lg:gap-6">
-              {Array.from({ length: 8 }).map((_, i) => (
-                <div key={i} className="aspect-[3/4] bg-paper-warm animate-pulse" />
-              ))}
-            </div>
-          ) : products.length === 0 ? (
-            <div className="store-empty">
-              <h2>Aucun produit trouvé</h2>
-              <p>Essayez de modifier vos filtres.</p>
-            </div>
-          ) : (
-            <>
-              <div className="mb-4 text-[11px] tracking-[.14em] uppercase text-muted">
-                {total} produit{total > 1 ? 's' : ''}
+      <div className="shell py-8 lg:py-10">
+        <div className="grid lg:grid-cols-[240px_1fr] gap-6 lg:gap-8">
+          {/* SIDEBAR */}
+          <aside className="bg-white rounded-2xl border border-[#E5D5E5] p-5 space-y-6 h-fit lg:sticky lg:top-24">
+            {/* Catégorie */}
+            <div>
+              <h3 className="text-[12px] font-bold tracking-wider uppercase text-[#1A0F1F] mb-3">
+                Catégorie
+              </h3>
+              <div className="space-y-2">
+                {CATEGORIES.map((c) => {
+                  const isGenre = c.param === 'genre'
+                  const checked = isGenre ? localGenre === c.value : localTheme === c.value
+                  return (
+                    <label
+                      key={c.value}
+                      className="flex items-center gap-2 cursor-pointer text-[13px] text-[#3D2F42] hover:text-[#6B2D7B]"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => {
+                          if (isGenre) setLocalGenre(e.target.checked ? c.value : '')
+                          else setLocalTheme(e.target.checked ? c.value : '')
+                        }}
+                        className="w-4 h-4 accent-[#6B2D7B]"
+                      />
+                      {c.label}
+                    </label>
+                  )
+                })}
               </div>
-              <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 lg:gap-6">
+            </div>
+
+            {/* Propriétaire */}
+            <div>
+              <h3 className="text-[12px] font-bold tracking-wider uppercase text-[#1A0F1F] mb-3">
+                Propriétaire
+              </h3>
+              <div className="space-y-2">
+                {OWNERS.map((o) => (
+                  <label
+                    key={o.value}
+                    className="flex items-center gap-2 cursor-pointer text-[13px] text-[#3D2F42] hover:text-[#6B2D7B]"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={localOwner === o.value}
+                      onChange={(e) => setLocalOwner(e.target.checked ? o.value : '')}
+                      className="w-4 h-4 accent-[#6B2D7B]"
+                    />
+                    {o.label}
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            {/* Prix */}
+            <div>
+              <h3 className="text-[12px] font-bold tracking-wider uppercase text-[#1A0F1F] mb-3">
+                Prix
+              </h3>
+              <div className="space-y-3">
+                <div className="flex gap-2">
+                  <input
+                    type="number"
+                    min={0}
+                    max={MAX_PRICE}
+                    value={localPriceMin}
+                    onChange={(e) => setLocalPriceMin(Number(e.target.value) || 0)}
+                    className="w-full border border-[#E5D5E5] rounded-lg px-2 py-1.5 text-[12px] focus:border-[#6B2D7B] outline-none"
+                    placeholder="Min"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    max={MAX_PRICE}
+                    value={localPriceMax}
+                    onChange={(e) => setLocalPriceMax(Number(e.target.value) || MAX_PRICE)}
+                    className="w-full border border-[#E5D5E5] rounded-lg px-2 py-1.5 text-[12px] focus:border-[#6B2D7B] outline-none"
+                    placeholder="Max"
+                  />
+                </div>
+                <div className="flex justify-between text-[11px] text-[#7A6B7D]">
+                  <span>{localPriceMin} FDJ</span>
+                  <span>{localPriceMax} FDJ</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Boutons */}
+            <div className="flex flex-col gap-2 pt-2">
+              <button
+                type="button"
+                onClick={applyFilters}
+                className="w-full bg-[#6B2D7B] text-white text-[12px] font-semibold py-2.5 rounded-lg hover:bg-[#4A1F58] transition"
+              >
+                Appliquer
+              </button>
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="w-full border border-[#E5D5E5] text-[#1A0F1F] text-[12px] font-semibold py-2.5 rounded-lg hover:border-[#6B2D7B] transition"
+              >
+                Réinitialiser
+              </button>
+            </div>
+          </aside>
+
+          {/* GRILLE */}
+          <div>
+            <div className="flex items-center justify-between mb-5 flex-wrap gap-2">
+              <div className="text-[13px] text-[#3D2F42]">
+                <strong className="text-[#1A0F1F]">{total}</strong> produit{total > 1 ? 's' : ''} trouvé{total > 1 ? 's' : ''}
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-[12px] text-[#7A6B7D]">Trier par:</span>
+                <select
+                  value={filters.ordering || ''}
+                  onChange={(e) => setOrdering(e.target.value)}
+                  className="border border-[#E5D5E5] rounded-lg px-3 py-1.5 text-[12px] bg-white focus:border-[#6B2D7B] outline-none"
+                >
+                  {ORDERINGS.map((o) => (
+                    <option key={o.value} value={o.value}>{o.label}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {isLoading ? (
+              <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                {Array.from({ length: 8 }).map((_, i) => (
+                  <div key={i} className="aspect-[4/5] bg-[#F5F0FA] rounded-2xl animate-pulse" />
+                ))}
+              </div>
+            ) : products.length === 0 ? (
+              <div className="bg-white border border-[#E5D5E5] rounded-2xl p-16 text-center">
+                <h2 className="font-display text-2xl text-[#1A0F1F] mb-2">Aucun produit trouvé</h2>
+                <p className="text-[13px] text-[#7A6B7D]">Essayez de modifier vos filtres.</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                 {products.map((p) => (
                   <ProductCard key={p.id} product={p} theme={p.theme as ThemeKey} />
                 ))}
               </div>
-            </>
-          )}
+            )}
+          </div>
         </div>
       </div>
     </main>
